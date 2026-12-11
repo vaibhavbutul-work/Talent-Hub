@@ -1,0 +1,47 @@
+-- Talent Hub PostgreSQL Schema
+
+DROP TABLE IF EXISTS offer_letters CASCADE;
+DROP TABLE IF EXISTS jobs CASCADE;
+DROP TABLE IF EXISTS students CASCADE;
+DROP TABLE IF EXISTS users CASCADE;
+
+CREATE TABLE users (
+  id SERIAL PRIMARY KEY,
+  name VARCHAR(120) NOT NULL,
+  email VARCHAR(255) UNIQUE NOT NULL,
+  password_hash TEXT NOT NULL,
+  role VARCHAR(20) NOT NULL CHECK (role IN ('admin', 'recruiter', 'student')),
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE students (
+  id SERIAL PRIMARY KEY,
+  user_id INT UNIQUE NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  roll_number VARCHAR(32) UNIQUE NOT NULL,
+  branch VARCHAR(20) NOT NULL,
+  cgpa NUMERIC(3, 2) NOT NULL,
+  graduation_year INT NOT NULL,
+  phone VARCHAR(20),
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE jobs (
+  id SERIAL PRIMARY KEY,
+  title VARCHAR(150) NOT NULL,
+  company VARCHAR(150) NOT NULL,
+  description TEXT,
+  min_cgpa NUMERIC(3, 2) NOT NULL,
+  eligible_branches TEXT[] NOT NULL,
+  deadline DATE NOT NULL,
+  created_by INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE offer_letters (
+  id SERIAL PRIMARY KEY,
+  student_id INT NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+  job_id INT NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,
+  filename VARCHAR(255) NOT NULL,
+  file_path TEXT NOT NULL,
+  issued_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
