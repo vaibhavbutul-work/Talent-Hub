@@ -1,0 +1,122 @@
+                    
+                    
+┌──────────────────┐
+│ 27 Code Findings │
+└──────────────────┘
+                              
+  [36m[22m[24m  db\seed.sql[0m
+   ❯❯❱ generic.secrets.security.detected-bcrypt-hash.detected-bcrypt-hash
+          [31m[1m[24m❰❰ Blocking ❱❱[0m
+          bcrypt hash detected        
+          Details: https://sg.run/3A8G
+                                      
+            6┆ ('Admin User', 'admin1@example.com',                                     
+               '$2b$10$dRLdi.z8rgt11fRpA/qLBOsEuJg2dZLYH4uw7YoogSKU8KRzVZOru', 'admin');
+            ⋮┆----------------------------------------
+           10┆ ('Recruiter One', 'recruiter1@example.com',                                  
+               '$2b$10$dRLdi.z8rgt11fRpA/qLBOsEuJg2dZLYH4uw7YoogSKU8KRzVZOru', 'recruiter'),
+            ⋮┆----------------------------------------
+           11┆ ('Recruiter Two', 'recruiter2@example.com',                                  
+               '$2b$10$dRLdi.z8rgt11fRpA/qLBOsEuJg2dZLYH4uw7YoogSKU8KRzVZOru', 'recruiter');
+            ⋮┆----------------------------------------
+           15┆ ('Student One', 'student1@example.com',                                    
+               '$2b$10$dRLdi.z8rgt11fRpA/qLBOsEuJg2dZLYH4uw7YoogSKU8KRzVZOru', 'student'),
+            ⋮┆----------------------------------------
+           16┆ ('Student Two', 'student2@example.com',                                    
+               '$2b$10$dRLdi.z8rgt11fRpA/qLBOsEuJg2dZLYH4uw7YoogSKU8KRzVZOru', 'student'),
+            ⋮┆----------------------------------------
+           17┆ ('Student Three', 'student3@example.com',                                  
+               '$2b$10$dRLdi.z8rgt11fRpA/qLBOsEuJg2dZLYH4uw7YoogSKU8KRzVZOru', 'student'),
+            ⋮┆----------------------------------------
+           18┆ ('Student Four', 'student4@example.com',                                   
+               '$2b$10$dRLdi.z8rgt11fRpA/qLBOsEuJg2dZLYH4uw7YoogSKU8KRzVZOru', 'student'),
+            ⋮┆----------------------------------------
+           19┆ ('Student Five', 'student5@example.com',                                   
+               '$2b$10$dRLdi.z8rgt11fRpA/qLBOsEuJg2dZLYH4uw7YoogSKU8KRzVZOru', 'student'),
+            ⋮┆----------------------------------------
+           20┆ ('Student Six', 'student6@example.com',                                    
+               '$2b$10$dRLdi.z8rgt11fRpA/qLBOsEuJg2dZLYH4uw7YoogSKU8KRzVZOru', 'student'),
+            ⋮┆----------------------------------------
+           21┆ ('Student Seven', 'student7@example.com',                                  
+               '$2b$10$dRLdi.z8rgt11fRpA/qLBOsEuJg2dZLYH4uw7YoogSKU8KRzVZOru', 'student'),
+            ⋮┆----------------------------------------
+           22┆ ('Student Eight', 'student8@example.com',                                  
+               '$2b$10$dRLdi.z8rgt11fRpA/qLBOsEuJg2dZLYH4uw7YoogSKU8KRzVZOru', 'student'),
+            ⋮┆----------------------------------------
+           23┆ ('Student Nine', 'student9@example.com',                                   
+               '$2b$10$dRLdi.z8rgt11fRpA/qLBOsEuJg2dZLYH4uw7YoogSKU8KRzVZOru', 'student'),
+            ⋮┆----------------------------------------
+           24┆ ('Student Ten', 'student10@example.com',                                   
+               '$2b$10$dRLdi.z8rgt11fRpA/qLBOsEuJg2dZLYH4uw7YoogSKU8KRzVZOru', 'student'),
+            ⋮┆----------------------------------------
+           25┆ ('Student Eleven', 'student11@example.com',                                
+               '$2b$10$dRLdi.z8rgt11fRpA/qLBOsEuJg2dZLYH4uw7YoogSKU8KRzVZOru', 'student'),
+            ⋮┆----------------------------------------
+           26┆ ('Student Twelve', 'student12@example.com',                                
+               '$2b$10$dRLdi.z8rgt11fRpA/qLBOsEuJg2dZLYH4uw7YoogSKU8KRzVZOru', 'student'),
+            ⋮┆----------------------------------------
+           27┆ ('Student Thirteen', 'student13@example.com',                              
+               '$2b$10$dRLdi.z8rgt11fRpA/qLBOsEuJg2dZLYH4uw7YoogSKU8KRzVZOru', 'student'),
+            ⋮┆----------------------------------------
+           28┆ ('Student Fourteen', 'student14@example.com',                              
+               '$2b$10$dRLdi.z8rgt11fRpA/qLBOsEuJg2dZLYH4uw7YoogSKU8KRzVZOru', 'student'),
+            ⋮┆----------------------------------------
+           29┆ ('Student Fifteen', 'student15@example.com',                               
+               '$2b$10$dRLdi.z8rgt11fRpA/qLBOsEuJg2dZLYH4uw7YoogSKU8KRzVZOru', 'student'),
+            ⋮┆----------------------------------------
+           30┆ ('Student Sixteen', 'student16@example.com',                               
+               '$2b$10$dRLdi.z8rgt11fRpA/qLBOsEuJg2dZLYH4uw7YoogSKU8KRzVZOru', 'student'),
+            ⋮┆----------------------------------------
+           31┆ ('Student Seventeen', 'student17@example.com',                             
+               '$2b$10$dRLdi.z8rgt11fRpA/qLBOsEuJg2dZLYH4uw7YoogSKU8KRzVZOru', 'student'),
+            ⋮┆----------------------------------------
+           32┆ ('Student Eighteen', 'student18@example.com',                              
+               '$2b$10$dRLdi.z8rgt11fRpA/qLBOsEuJg2dZLYH4uw7YoogSKU8KRzVZOru', 'student'),
+            ⋮┆----------------------------------------
+           33┆ ('Student Nineteen', 'student19@example.com',                              
+               '$2b$10$dRLdi.z8rgt11fRpA/qLBOsEuJg2dZLYH4uw7YoogSKU8KRzVZOru', 'student'),
+            ⋮┆----------------------------------------
+           34┆ ('Student Twenty', 'student20@example.com',                                
+               '$2b$10$dRLdi.z8rgt11fRpA/qLBOsEuJg2dZLYH4uw7YoogSKU8KRzVZOru', 'student');
+                             
+  [36m[22m[24m  src\app.js[0m
+     ❱ javascript.express.security.audit.express-check-csurf-middleware-usage.express-check-csurf-middleware-usage
+          [31m[1m[24m❰❰ Blocking ❱❱[0m
+          A CSRF middleware was not detected in your express application. Ensure you are either using one such
+          as `csurf` or `csrf` (see rule references) and/or you are properly doing CSRF validation in your    
+          routes with a token or cookies.                                                                     
+          Details: https://sg.run/BxzR                                                                        
+                                                                                                              
+           10┆ const app = express();
+                                   
+  [36m[22m[24m  src\config\db.js[0m
+    ❯❱ problem-based-packs.insecure-transport.js-node.bypass-tls-verification.bypass-tls-verification
+          [31m[1m[24m❰❰ Blocking ❱❱[0m
+          Checks for setting the environment variable NODE_TLS_REJECT_UNAUTHORIZED to 0, which disables TLS   
+          verification. This should only be used for debugging purposes. Setting the option rejectUnauthorized
+          to false bypasses verification against the list of trusted CAs, which also leads to insecure        
+          transport. These options lead to vulnerability to MTM attacks, and should not be used.              
+          Details: https://sg.run/9oxr                                                                        
+                                                                                                              
+            6┆ ssl: {
+            7┆   rejectUnauthorized: false,
+            8┆ },
+                                                       
+  [36m[22m[24m  src\controllers\offers.controller.js[0m
+    ❯❱ javascript.express.security.audit.express-path-join-resolve-traversal.express-path-join-resolve-traversal
+          [31m[1m[24m❰❰ Blocking ❱❱[0m
+          Possible writing outside of the destination, make sure that the target path is nested in the
+          intended destination                                                                        
+          Details: https://sg.run/weRn                                                                
+                                                                                                      
+           35┆ const resolvedPath = path.resolve(process.cwd(), offer.file_path);
+   
+    ❯❱ javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal
+          [31m[1m[24m❰❰ Blocking ❱❱[0m
+          Detected possible user input going into a `path.join` or `path.resolve` function. This could   
+          possibly lead to a path traversal vulnerability,  where the attacker can access arbitrary files
+          stored in the file system. Instead, be sure to sanitize or validate user input first.          
+          Details: https://sg.run/OPqk                                                                   
+                                                                                                         
+           35┆ const resolvedPath = path.resolve(process.cwd(), offer.file_path);
+
