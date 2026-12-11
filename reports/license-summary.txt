@@ -1,0 +1,7 @@
+├─ MIT: 125
+├─ ISC: 13
+├─ BSD-3-Clause: 2
+├─ BSD-2-Clause: 1
+├─ Apache-2.0: 1
+└─ BlueOak-1.0.0: 1
+
