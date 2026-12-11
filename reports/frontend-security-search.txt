@@ -1,0 +1,29 @@
+frontend\app.js:1:// In-memory session state only (no localStorage or sessionStorage)
+
+=== Step 2: Eligibility URL construction (frontend/app.js) ===
+Source of myStudentId (lines 112-121):
+async function loadMyProfile() {
+  const res = await apiFetch('/api/students/me');
+  if (!res.ok) {
+    showBanner(await readErrorMessage(res), 'error');
+    return;
+  }
+  const profile = await res.json();
+  myStudentId = profile.id;
+  renderProfile(profile);
+}
+
+Eligibility URL construction inside renderJobs (lines 168-174):
+      btn.addEventListener('click', async () => {
+        if (!myStudentId) {
+          showBanner('Student profile is not loaded yet.', 'error');
+          return;
+        }
+        const res = await apiFetch(`/api/eligibility/${myStudentId}/${job.id}`);
+
+=== Step 3: Token handling (frontend/app.js) ===
+Lines assigning authToken:
+- Line 2:   let authToken = null;
+- Line 24:  authToken = null; (inside logout())
+- Line 330: authToken = data.token; (inside loginForm submit handler)
+authToken is sent only via Authorization: Bearer ${authToken} (line 44) and is never written to the DOM, URL, localStorage, sessionStorage, or console.
