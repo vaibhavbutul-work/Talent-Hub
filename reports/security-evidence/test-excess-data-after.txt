@@ -1,0 +1,5 @@
+Test: Excess Personal Data in GET /api/students/search
+Logged in as: recruiter1@example.com (role=recruiter)
+Status: 200
+Fields returned per student: id, name, email, roll_number, branch, cgpa, graduation_year
+Sample student record: {"id":5,"name":"Student Five","email":"student5@example.com","roll_number":"TH2027CSE005","branch":"CSE","cgpa":"9.10","graduation_year":2027}

@@ -1,0 +1,4 @@
+Role Check Re-test
+student1@example.com -> POST /api/jobs
+Status: 403
+Body: {"error":"Forbidden: insufficient permissions"}

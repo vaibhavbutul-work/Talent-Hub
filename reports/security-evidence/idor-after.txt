@@ -1,0 +1,7 @@
+IDOR Re-test (using student_id=4 from student-id-mapping.txt)
+1) student1@example.com -> GET /api/eligibility/4/1
+Status: 403
+Body: {"error":"Forbidden: cannot check another student eligibility"}
+2) student4@example.com -> GET /api/eligibility/4/1
+Status: 200
+Body: {"eligible":false,"reasons":["CGPA 6.85 is below minimum required 7.50"]}

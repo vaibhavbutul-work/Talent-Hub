@@ -1,0 +1,4 @@
+Test: Path Traversal Attempt on GET /api/offers/:id/download
+Requested: GET /api/offers/..%2F..%2F.env/download
+Status: 400
+Body: {"error":"Invalid offer id"}

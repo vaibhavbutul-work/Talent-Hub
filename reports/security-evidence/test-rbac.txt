@@ -1,0 +1,3 @@
+Test: RBAC on POST /api/jobs & Ownership on GET /api/offers/:id/download
+POST /api/jobs as student1 -> Status: 403 Body: {"error":"Forbidden: insufficient permissions"}
+GET /api/offers/2/download as student1 -> Status: 403 Body: {"error":"Forbidden: you do not own this offer letter"}
