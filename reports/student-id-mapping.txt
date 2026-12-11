@@ -1,0 +1,5 @@
+student_id | name | email
+1 | Student One | student1@example.com
+2 | Student Two | student2@example.com
+3 | Student Three | student3@example.com
+4 | Student Four | student4@example.com

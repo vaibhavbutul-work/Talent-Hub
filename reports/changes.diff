@@ -1,0 +1,2282 @@
+diff --git a/.env.example b/.env.example
+index a84a281..ed70e36 100644
+--- a/.env.example
++++ b/.env.example
+@@ -1,7 +1,4 @@
+-# Environment Configuration
++# Talent Hub Environment Configuration (Placeholder values only)
+ PORT=3000
+-JWT_SECRET=change-this-to-a-strong-random-secret-in-production
+-NODE_ENV=development
+-
+-# PostgreSQL Configuration (optional - falls back to in-memory store if unset)
+-# DATABASE_URL=postgres://postgres:postgres@localhost:5432/talenthub
++DATABASE_URL=postgres://username:password@ep-example-host.neon.tech/talenthub?sslmode=require
++JWT_SECRET=replace-with-a-strong-random-secret
+diff --git a/.gitignore b/.gitignore
+index 6967e5f..7505557 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -1,4 +1,5 @@
+ node_modules/
+ .env
++storage/offers/
+ coverage/
+ *.log
+diff --git a/README.md b/README.md
+index e31e7db..e6ad197 100644
+--- a/README.md
++++ b/README.md
+@@ -1,28 +1,78 @@
+-# TalentHub (Node.js)
++# Talent Hub
+ 
+-Campus placement and eligibility management portal built with Node.js, Express 5, JWT authentication, and PostgreSQL (with an automatic in-memory fallback for local development and testing).
++Talent Hub is a campus placement portal built with Node.js, Express, and PostgreSQL (Neon). It supports three roles:
++- **admin**: manages users and can perform all recruiter actions.
++- **recruiter**: creates and lists job openings and searches student profiles.
++- **student**: views their profile, checks job eligibility, and downloads their own offer letters.
+ 
+-## Features
+-- **Authentication & RBAC (`/api/auth`)**: JWT-based login and registration with `bcrypt` password hashing and role-based access control (`student`, `recruiter`, `admin`).
+-- **Job Listings (`/api/jobs`)**: Authenticated job browsing and recruiter/admin-only job creation.
+-- **Eligibility Engine (`/api/eligibility`)**: Evaluates student CGPA, branch, and backlog criteria using session-derived student identity and minimized response payloads.
+-- **Student Search (`/api/students/search`)**: Recruiter/admin-only branch search using parameterized SQL queries and excluding sensitive PII.
+-- **Offer Letters (`/api/offers`)**: Cryptographically random 48-character hex tokens and UUID filenames with strict ownership verification.
++## Prerequisites
++- Node.js 24+
++- A PostgreSQL database (such as Neon with `sslmode=require`)
+ 
+-## Getting Started
++## Setup Steps
++1. Copy `.env.example` to `.env`:
++   ```powershell
++   Copy-Item .env.example .env
++   ```
++2. Fill in `DATABASE_URL` and `JWT_SECRET` inside `.env`.
++3. Install dependencies:
++   ```powershell
++   npm install
++   ```
++4. Initialize and seed the database:
++   ```powershell
++   npm run db:init
++   ```
++5. Start the development server:
++   ```powershell
++   npm run dev
++   ```
++
++## API Endpoints
++
++| Method | Path | Role | Purpose |
++| :--- | :--- | :--- | :--- |
++| `GET` | `/health` | Public | Health check (`{"status":"ok"}`) |
++| `POST` | `/api/auth/register` | Public (`student` only) | Register a student user & profile (`name`, `email`, `password`, `rollNumber`, `branch`, `cgpa`, `graduationYear`, `phone`) |
++| `POST` | `/api/auth/login` | Public | Authenticate and receive an 8h JWT |
++| `GET` | `/api/students/me` | `student` | Get own student profile |
++| `GET` | `/api/students/search` | `recruiter`, `admin` | Search students by `branch` and `minCgpa` |
++| `GET` | `/api/jobs` | Any authenticated user | List all job openings |
++| `POST` | `/api/jobs` | `recruiter`, `admin` | Create a new job opening |
++| `GET` | `/api/eligibility/:studentId/:jobId` | Any authenticated user | Check student eligibility for a job |
++| `GET` | `/api/offers/mine` | `student` | List own offer letters |
++| `GET` | `/api/offers/:id/download` | `student` (owner) / `admin` | Download an offer letter file |
++
++## Example `curl` Commands
++
++Register a student:
+ ```bash
+-npm install
+-npm start
++curl -X POST http://localhost:3000/api/auth/register \
++  -H "Content-Type: application/json" \
++  -d "{\"name\":\"Test Student\",\"email\":\"newstudent@example.com\",\"password\":\"TestUser@123\",\"rollNumber\":\"TH2027CSE999\",\"branch\":\"CSE\",\"cgpa\":8.5,\"graduationYear\":2027,\"phone\":\"555-0199\"}"
+ ```
+-Open `http://localhost:3000` in your browser.
+ 
+-### Running Tests
++Login:
+ ```bash
+-npm test
++curl -X POST http://localhost:3000/api/auth/login \
++  -H "Content-Type: application/json" \
++  -d "{\"email\":\"student1@example.com\",\"password\":\"TestPass@123\"}"
++```
++
++Call a protected endpoint (replace `<TOKEN>` with the JWT returned from login):
++```bash
++curl http://localhost:3000/api/students/me \
++  -H "Authorization: Bearer <TOKEN>"
+ ```
+ 
+-### Demo Accounts (In-Memory Mode)
+-- Student 1: `aarav@kletech.ac.in` / `Password@123`
+-- Student 2: `priya@kletech.ac.in` / `Password@123`
+-- Recruiter: `recruiter@techcorp.com` / `Password@123`
+-- Admin: `admin@kletech.ac.in` / `Password@123`
++## Test Accounts (Test-Only Dummy Data)
++> **Note:** All accounts in `db/seed.sql` are fake dummy data for local/lab testing only.
++
++- **Admin:** `admin1@example.com` / `TestPass@123`
++- **Recruiters:** `recruiter1@example.com`, `recruiter2@example.com` / `TestPass@123`
++- **Students:** `student1@example.com` through `student20@example.com` / `TestPass@123`
++
++## Running Tests
++```powershell
++npm test
++```
+diff --git a/package-lock.json b/package-lock.json
+index 02e5ff3..381a865 100644
+--- a/package-lock.json
++++ b/package-lock.json
+@@ -16,7 +16,31 @@
+         "pg": "^8.23.1"
+       },
+       "devDependencies": {
+-        "nodemon": "^3.1.14"
++        "nodemon": "^3.1.14",
++        "supertest": "^7.3.2"
++      }
++    },
++    "node_modules/@noble/hashes": {
++      "version": "1.8.2",
++      "resolved": "https://registry.npmjs.org/@noble/hashes/-/hashes-1.8.2.tgz",
++      "integrity": "sha512-VikVyIydzTgljeRv24Tm3dC6OlUzV9maz6WNtXgNsXXqSWsLggZ5SiVRjnIOuPIscCxpV/8PszvRW2mpsVgKBA==",
++      "dev": true,
++      "license": "MIT",
++      "engines": {
++        "node": "^14.21.3 || >=16"
++      },
++      "funding": {
++        "url": "https://paulmillr.com/funding/"
++      }
++    },
++    "node_modules/@paralleldrive/cuid2": {
++      "version": "2.3.1",
++      "resolved": "https://registry.npmjs.org/@paralleldrive/cuid2/-/cuid2-2.3.1.tgz",
++      "integrity": "sha512-XO7cAxhnTZl0Yggq6jOgjiOHhbgcO4NqFqwSmQpjK3b6TEE6Uj/jfSk6wzYyemh3+I0sHirKSetjQwn5cZktFw==",
++      "dev": true,
++      "license": "MIT",
++      "dependencies": {
++        "@noble/hashes": "^1.1.5"
+       }
+     },
+     "node_modules/accepts": {
+@@ -46,6 +70,20 @@
+         "node": ">= 8"
+       }
+     },
++    "node_modules/asap": {
++      "version": "2.0.6",
++      "resolved": "https://registry.npmjs.org/asap/-/asap-2.0.6.tgz",
++      "integrity": "sha512-BSHWgDSAiKs50o2Re8ppvp3seVHXSRM44cdSsT9FfNEUUZLOGWVCsiWaRPWM1Znn+mqZ1OfVZ3z3DWEzSp7hRA==",
++      "dev": true,
++      "license": "MIT"
++    },
++    "node_modules/asynckit": {
++      "version": "0.4.0",
++      "resolved": "https://registry.npmjs.org/asynckit/-/asynckit-0.4.0.tgz",
++      "integrity": "sha512-Oei9OH4tRh0YqU3GxhX79dM/mwVgvbZJaSNaRk+bshkj0S5cfHcgYakreBjrHwatXKbz+IoIdYLxrKim2MjW0Q==",
++      "dev": true,
++      "license": "MIT"
++    },
+     "node_modules/balanced-match": {
+       "version": "4.0.4",
+       "resolved": "https://registry.npmjs.org/balanced-match/-/balanced-match-4.0.4.tgz",
+@@ -202,6 +240,29 @@
+         "fsevents": "~2.3.2"
+       }
+     },
++    "node_modules/combined-stream": {
++      "version": "1.0.8",
++      "resolved": "https://registry.npmjs.org/combined-stream/-/combined-stream-1.0.8.tgz",
++      "integrity": "sha512-FQN4MRfuJeHf7cBbBMJFXhKSDq+2kAArBlmRBvcvFE5BB1HZKXtSFASDhdlz9zOYwxh8lDdnvmMOe/+5cdoEdg==",
++      "dev": true,
++      "license": "MIT",
++      "dependencies": {
++        "delayed-stream": "~1.0.0"
++      },
++      "engines": {
++        "node": ">= 0.8"
++      }
++    },
++    "node_modules/component-emitter": {
++      "version": "1.3.1",
++      "resolved": "https://registry.npmjs.org/component-emitter/-/component-emitter-1.3.1.tgz",
++      "integrity": "sha512-T0+barUSQRTUQASh8bx02dl+DhF54GtIDY13Y3m9oWTklKbb3Wv974meRpeZ3lp1JpLVECWWNHC4vaG2XHXouQ==",
++      "dev": true,
++      "license": "MIT",
++      "funding": {
++        "url": "https://github.com/sponsors/sindresorhus"
++      }
++    },
+     "node_modules/content-disposition": {
+       "version": "2.0.1",
+       "resolved": "https://registry.npmjs.org/content-disposition/-/content-disposition-2.0.1.tgz",
+@@ -246,6 +307,13 @@
+         "node": ">=6.6.0"
+       }
+     },
++    "node_modules/cookiejar": {
++      "version": "2.1.4",
++      "resolved": "https://registry.npmjs.org/cookiejar/-/cookiejar-2.1.4.tgz",
++      "integrity": "sha512-LDx6oHrK+PhzLKJU9j5S7/Y3jM/mUHvD/DeI1WQmJn652iPC5Y4TBzC9l+5OMOXlyTTA+SmVUPm0HQUwpD5Jqw==",
++      "dev": true,
++      "license": "MIT"
++    },
+     "node_modules/debug": {
+       "version": "4.4.3",
+       "resolved": "https://registry.npmjs.org/debug/-/debug-4.4.3.tgz",
+@@ -263,6 +331,16 @@
+         }
+       }
+     },
++    "node_modules/delayed-stream": {
++      "version": "1.0.0",
++      "resolved": "https://registry.npmjs.org/delayed-stream/-/delayed-stream-1.0.0.tgz",
++      "integrity": "sha512-ZySD7Nf91aLB0RxL4KGrKHBXl7Eds1DAmEdcoVawXnLD7SDhpNgtuII2aAkg7a7QS41jxPSZ17p4VdGnMHk3MQ==",
++      "dev": true,
++      "license": "MIT",
++      "engines": {
++        "node": ">=0.4.0"
++      }
++    },
+     "node_modules/depd": {
+       "version": "2.0.0",
+       "resolved": "https://registry.npmjs.org/depd/-/depd-2.0.0.tgz",
+@@ -272,6 +350,17 @@
+         "node": ">= 0.8"
+       }
+     },
++    "node_modules/dezalgo": {
++      "version": "1.0.4",
++      "resolved": "https://registry.npmjs.org/dezalgo/-/dezalgo-1.0.4.tgz",
++      "integrity": "sha512-rXSP0bf+5n0Qonsb+SVVfNfIsimO4HEtmnIpPHY8Q1UCzKlQrDMfdobr8nJOOsRgWCyMRqeSBQzmWUMq7zvVig==",
++      "dev": true,
++      "license": "ISC",
++      "dependencies": {
++        "asap": "^2.0.0",
++        "wrappy": "1"
++      }
++    },
+     "node_modules/dotenv": {
+       "version": "18.0.10",
+       "resolved": "https://registry.npmjs.org/dotenv/-/dotenv-18.0.10.tgz",
+@@ -359,6 +448,22 @@
+         "node": ">= 0.4"
+       }
+     },
++    "node_modules/es-set-tostringtag": {
++      "version": "2.1.0",
++      "resolved": "https://registry.npmjs.org/es-set-tostringtag/-/es-set-tostringtag-2.1.0.tgz",
++      "integrity": "sha512-j6vWzfrGVfyXxge+O0x5sh6cvxAog0a/4Rdd2K36zCMV5eJ+/+tOAngRO8cODMNWbVRdVlmGZQL2YS3yR8bIUA==",
++      "dev": true,
++      "license": "MIT",
++      "dependencies": {
++        "es-errors": "^1.3.0",
++        "get-intrinsic": "^1.2.6",
++        "has-tostringtag": "^1.0.2",
++        "hasown": "^2.0.2"
++      },
++      "engines": {
++        "node": ">= 0.4"
++      }
++    },
+     "node_modules/escape-html": {
+       "version": "1.0.3",
+       "resolved": "https://registry.npmjs.org/escape-html/-/escape-html-1.0.3.tgz",
+@@ -417,6 +522,13 @@
+         "url": "https://opencollective.com/express"
+       }
+     },
++    "node_modules/fast-safe-stringify": {
++      "version": "2.1.1",
++      "resolved": "https://registry.npmjs.org/fast-safe-stringify/-/fast-safe-stringify-2.1.1.tgz",
++      "integrity": "sha512-W+KJc2dmILlPplD/H4K9l9LcAHAfPtP6BY84uVLXQ6Evcz9Lcg33Y2z1IVblT6xdY54PXYVHEv+0Wpq8Io6zkA==",
++      "dev": true,
++      "license": "MIT"
++    },
+     "node_modules/fill-range": {
+       "version": "7.1.1",
+       "resolved": "https://registry.npmjs.org/fill-range/-/fill-range-7.1.1.tgz",
+@@ -451,6 +563,64 @@
+         "url": "https://opencollective.com/express"
+       }
+     },
++    "node_modules/form-data": {
++      "version": "4.0.7",
++      "resolved": "https://registry.npmjs.org/form-data/-/form-data-4.0.7.tgz",
++      "integrity": "sha512-ih1mhUKO67ZUiadFzRnVmvt++G5h/Cvz2+NBUrxB9ll8z89J3sTnvxRWFXPNttCUE0+XYUnWm8zrBx2xJ89J5g==",
++      "dev": true,
++      "license": "MIT",
++      "dependencies": {
++        "asynckit": "^0.4.0",
++        "combined-stream": "^1.0.8",
++        "es-set-tostringtag": "^2.1.0",
++        "hasown": "^2.0.4",
++        "mime-types": "^2.1.35"
++      },
++      "engines": {
++        "node": ">= 6"
++      }
++    },
++    "node_modules/form-data/node_modules/mime-db": {
++      "version": "1.52.0",
++      "resolved": "https://registry.npmjs.org/mime-db/-/mime-db-1.52.0.tgz",
++      "integrity": "sha512-sPU4uV7dYlvtWJxwwxHD0PuihVNiE7TyAbQ5SWxDCB9mUYvOgroQOwYQQOKPJ8CIbE+1ETVlOoK1UC2nU3gYvg==",
++      "dev": true,
++      "license": "MIT",
++      "engines": {
++        "node": ">= 0.6"
++      }
++    },
++    "node_modules/form-data/node_modules/mime-types": {
++      "version": "2.1.35",
++      "resolved": "https://registry.npmjs.org/mime-types/-/mime-types-2.1.35.tgz",
++      "integrity": "sha512-ZDY+bPm5zTTF+YpCrAU9nK0UgICYPT0QtT1NZWFv4s++TNkcgVaT0g6+4R2uI4MjQjzysHB1zxuWL50hzaeXiw==",
++      "dev": true,
++      "license": "MIT",
++      "dependencies": {
++        "mime-db": "1.52.0"
++      },
++      "engines": {
++        "node": ">= 0.6"
++      }
++    },
++    "node_modules/formidable": {
++      "version": "3.5.4",
++      "resolved": "https://registry.npmjs.org/formidable/-/formidable-3.5.4.tgz",
++      "integrity": "sha512-YikH+7CUTOtP44ZTnUhR7Ic2UASBPOqmaRkRKxRbywPTe5VxF7RRCck4af9wutiZ/QKM5nME9Bie2fFaPz5Gug==",
++      "dev": true,
++      "license": "MIT",
++      "dependencies": {
++        "@paralleldrive/cuid2": "^2.2.2",
++        "dezalgo": "^1.0.4",
++        "once": "^1.4.0"
++      },
++      "engines": {
++        "node": ">=14.0.0"
++      },
++      "funding": {
++        "url": "https://ko-fi.com/tunnckoCore/commissions"
++      }
++    },
+     "node_modules/forwarded": {
+       "version": "0.2.0",
+       "resolved": "https://registry.npmjs.org/forwarded/-/forwarded-0.2.0.tgz",
+@@ -577,6 +747,22 @@
+         "url": "https://github.com/sponsors/ljharb"
+       }
+     },
++    "node_modules/has-tostringtag": {
++      "version": "1.0.2",
++      "resolved": "https://registry.npmjs.org/has-tostringtag/-/has-tostringtag-1.0.2.tgz",
++      "integrity": "sha512-NqADB8VjPFLM2V0VvHUewwwsw0ZWBaIdgo+ieHtK3hasLz4qeCRjYcqfB6AQrBggRKppKF8L52/VqdVsO47Dlw==",
++      "dev": true,
++      "license": "MIT",
++      "dependencies": {
++        "has-symbols": "^1.0.3"
++      },
++      "engines": {
++        "node": ">= 0.4"
++      },
++      "funding": {
++        "url": "https://github.com/sponsors/ljharb"
++      }
++    },
+     "node_modules/hasown": {
+       "version": "2.0.4",
+       "resolved": "https://registry.npmjs.org/hasown/-/hasown-2.0.4.tgz",
+@@ -818,6 +1004,29 @@
+         "url": "https://github.com/sponsors/sindresorhus"
+       }
+     },
++    "node_modules/methods": {
++      "version": "1.1.2",
++      "resolved": "https://registry.npmjs.org/methods/-/methods-1.1.2.tgz",
++      "integrity": "sha512-iclAHeNqNm68zFtnZ0e+1L2yUIdvzNoauKU4WBA3VvH/vPFieF7qfRlwUZU+DA9P9bPXIS90ulxoUoCH23sV2w==",
++      "dev": true,
++      "license": "MIT",
++      "engines": {
++        "node": ">= 0.6"
++      }
++    },
++    "node_modules/mime": {
++      "version": "2.6.0",
++      "resolved": "https://registry.npmjs.org/mime/-/mime-2.6.0.tgz",
++      "integrity": "sha512-USPkMeET31rOMiarsBNIHZKLGgvKc/LrjofAnBlOttf5ajRvqiRA8QsenbcooctK6d6Ts6aqZXBA+XbkKthiQg==",
++      "dev": true,
++      "license": "MIT",
++      "bin": {
++        "mime": "cli.js"
++      },
++      "engines": {
++        "node": ">=4.0.0"
++      }
++    },
+     "node_modules/mime-db": {
+       "version": "1.54.0",
+       "resolved": "https://registry.npmjs.org/mime-db/-/mime-db-1.54.0.tgz",
+@@ -1430,6 +1639,42 @@
+         "node": ">= 0.8"
+       }
+     },
++    "node_modules/superagent": {
++      "version": "10.4.2",
++      "resolved": "https://registry.npmjs.org/superagent/-/superagent-10.4.2.tgz",
++      "integrity": "sha512-u+PFV+VKiAKKzJqnCvveNya3N+pR/8jUZs/ek6jRfE41fpSCNdFY61L7NYmSgB6I9TTFM50ywoPXRKgw2k3wKw==",
++      "dev": true,
++      "license": "MIT",
++      "dependencies": {
++        "component-emitter": "^1.3.1",
++        "cookiejar": "^2.1.4",
++        "debug": "^4.3.7",
++        "fast-safe-stringify": "^2.1.1",
++        "form-data": "^4.0.6",
++        "formidable": "^3.5.4",
++        "methods": "^1.1.2",
++        "mime": "2.6.0",
++        "qs": "^6.17.1"
++      },
++      "engines": {
++        "node": ">=14.18.0"
++      }
++    },
++    "node_modules/supertest": {
++      "version": "7.3.2",
++      "resolved": "https://registry.npmjs.org/supertest/-/supertest-7.3.2.tgz",
++      "integrity": "sha512-hR0dKRUE+PwZhHLdq/GRhf97HbUQte+AhbpWBQ9nh02tpjujVJj0GY4aygd1dAKdNZ7UZexWHpeItyJi/jLsgw==",
++      "dev": true,
++      "license": "MIT",
++      "dependencies": {
++        "cookie-signature": "^1.2.2",
++        "methods": "^1.1.2",
++        "superagent": "^10.4.1"
++      },
++      "engines": {
++        "node": ">=14.18.0"
++      }
++    },
+     "node_modules/supports-color": {
+       "version": "5.5.0",
+       "resolved": "https://registry.npmjs.org/supports-color/-/supports-color-5.5.0.tgz",
+diff --git a/package.json b/package.json
+index 182518c..5540bdb 100644
+--- a/package.json
++++ b/package.json
+@@ -2,10 +2,11 @@
+   "name": "talent-hub",
+   "version": "1.0.0",
+   "description": "TalentHub - Campus Placement & Eligibility Portal (Node.js / Express)",
+-  "main": "src/server.js",
++  "main": "src/app.js",
+   "scripts": {
+-    "start": "node src/server.js",
+-    "dev": "nodemon src/server.js",
++    "dev": "nodemon src/app.js",
++    "start": "node src/app.js",
++    "db:init": "node scripts/init-db.js",
+     "test": "node --test tests/*.test.js"
+   },
+   "keywords": [],
+@@ -20,6 +21,7 @@
+     "pg": "^8.23.1"
+   },
+   "devDependencies": {
+-    "nodemon": "^3.1.14"
++    "nodemon": "^3.1.14",
++    "supertest": "^7.3.2"
+   }
+ }
+diff --git a/public/index.html b/public/index.html
+deleted file mode 100644
+index 06b6155..0000000
+--- a/public/index.html
++++ /dev/null
+@@ -1,131 +0,0 @@
+-<!DOCTYPE html>
+-<html lang="en">
+-<head>
+-  <meta charset="UTF-8" />
+-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+-  <title>TalentHub — Campus Placement Portal</title>
+-  <style>
+-    :root {
+-      --bg: #0f172a;
+-      --card: #1e293b;
+-      --border: #334155;
+-      --text: #f8fafc;
+-      --muted: #94a3b8;
+-      --accent: #38bdf8;
+-      --success: #22c55e;
+-      --danger: #ef4444;
+-    }
+-    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+-    body { margin: 0; background: var(--bg); color: var(--text); padding: 2rem; }
+-    .container { max-width: 960px; margin: 0 auto; display: grid; gap: 1.5rem; }
+-    .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 1.25rem; }
+-    h1, h2 { margin-top: 0; }
+-    .row { display: flex; gap: 0.75rem; flex-wrap: wrap; align-items: center; }
+-    input, select, button {
+-      padding: 0.6rem 0.9rem; border-radius: 8px; border: 1px solid var(--border);
+-      background: #0f172a; color: var(--text); font-size: 0.95rem;
+-    }
+-    button { background: var(--accent); color: #0f172a; font-weight: 600; cursor: pointer; border: none; }
+-    button:hover { opacity: 0.9; }
+-    pre { background: #020617; padding: 1rem; border-radius: 8px; overflow-x: auto; font-size: 0.85rem; }
+-    .badge { padding: 0.25rem 0.6rem; border-radius: 999px; font-size: 0.8rem; background: var(--border); }
+-  </style>
+-</head>
+-<body>
+-  <div class="container">
+-    <div class="card">
+-      <h1>TalentHub</h1>
+-      <p style="color: var(--muted);">KLE Technological University — Campus Placement & Eligibility Portal</p>
+-      <div id="authStatus" class="badge">Not signed in</div>
+-    </div>
+-
+-    <div class="card">
+-      <h2>1. Sign In</h2>
+-      <div class="row">
+-        <input id="email" type="email" value="aarav@kletech.ac.in" placeholder="Email" />
+-        <input id="password" type="password" value="Password@123" placeholder="Password" />
+-        <button onclick="login()">Login</button>
+-        <button onclick="quickLogin('recruiter@techcorp.com')">Demo Recruiter</button>
+-      </div>
+-    </div>
+-
+-    <div class="card">
+-      <h2>2. Job Listings & Eligibility</h2>
+-      <div class="row">
+-        <button onclick="loadJobs()">Load Jobs</button>
+-        <input id="jobIdInput" type="number" value="1" min="1" style="width: 90px;" />
+-        <button onclick="checkEligibility()">Check My Eligibility</button>
+-      </div>
+-      <pre id="jobsOutput">Sign in and click "Load Jobs"...</pre>
+-    </div>
+-
+-    <div class="card">
+-      <h2>3. Student Search (Recruiter/Admin)</h2>
+-      <div class="row">
+-        <input id="branchInput" value="CSE" placeholder="Branch (e.g. CSE)" />
+-        <button onclick="searchStudents()">Search Students</button>
+-      </div>
+-      <pre id="searchOutput">Recruiter/Admin only...</pre>
+-    </div>
+-
+-    <div class="card">
+-      <h2>4. My Offer Letters (Student)</h2>
+-      <div class="row">
+-        <button onclick="loadOffers()">Load My Offers</button>
+-      </div>
+-      <pre id="offersOutput">Student only...</pre>
+-    </div>
+-  </div>
+-
+-  <script>
+-    let authToken = '';
+-
+-    async function quickLogin(email) {
+-      document.getElementById('email').value = email;
+-      document.getElementById('password').value = 'Password@123';
+-      await login();
+-    }
+-
+-    async function login() {
+-      const email = document.getElementById('email').value;
+-      const password = document.getElementById('password').value;
+-      const res = await fetch('/api/auth/login', {
+-        method: 'POST',
+-        headers: { 'Content-Type': 'application/json' },
+-        body: JSON.stringify({ email, password })
+-      });
+-      const data = await res.json();
+-      if (res.ok) {
+-        authToken = data.token;
+-        document.getElementById('authStatus').textContent = `Signed in as ${data.user.name} (${data.user.role})`;
+-      } else {
+-        document.getElementById('authStatus').textContent = `Error: ${data.error}`;
+-      }
+-    }
+-
+-    async function loadJobs() {
+-      const res = await fetch('/api/jobs', { headers: { Authorization: `Bearer ${authToken}` } });
+-      document.getElementById('jobsOutput').textContent = JSON.stringify(await res.json(), null, 2);
+-    }
+-
+-    async function checkEligibility() {
+-      const jobId = document.getElementById('jobIdInput').value;
+-      const res = await fetch(`/api/eligibility/${jobId}`, { headers: { Authorization: `Bearer ${authToken}` } });
+-      document.getElementById('jobsOutput').textContent = JSON.stringify(await res.json(), null, 2);
+-    }
+-
+-    async function searchStudents() {
+-      const branch = document.getElementById('branchInput').value;
+-      const res = await fetch(`/api/students/search?branch=${encodeURIComponent(branch)}`, {
+-        headers: { Authorization: `Bearer ${authToken}` }
+-      });
+-      document.getElementById('searchOutput').textContent = JSON.stringify(await res.json(), null, 2);
+-    }
+-
+-    async function loadOffers() {
+-      const res = await fetch('/api/offers/my', { headers: { Authorization: `Bearer ${authToken}` } });
+-      document.getElementById('offersOutput').textContent = JSON.stringify(await res.json(), null, 2);
+-    }
+-  </script>
+-</body>
+-</html>
+diff --git a/reports/SECURITY_REVIEW.md b/reports/SECURITY_REVIEW.md
+deleted file mode 100644
+index 187f7f2..0000000
+--- a/reports/SECURITY_REVIEW.md
++++ /dev/null
+@@ -1,109 +0,0 @@
+-# Laboratory 7 – AI-Assisted Security Review: TalentHub
+-
+-**Institution:** KLE Technological University | AI-Assisted Software Development  
+-**Application:** TalentHub (Node.js / Express 5 / PostgreSQL with In-Memory Fallback)  
+-**Review Date:** 2026-12-11  
+-
+----
+-
+-## Part A – Security Analysis and Review
+-
+-### A1. Automated Security Analysis
+-
+-| Tool | Purpose | Command | Observed Result |
+-| :--- | :--- | :--- | :--- |
+-| **Semgrep** | Source code security analysis | `semgrep scan --config auto .` | Not installed in local Windows environment (`semgrep` command not recognized). Manual + AI-assisted static review performed across all `src/` modules. |
+-| **npm audit** | Dependency vulnerability analysis (all deps) | `npm audit` | **2 moderate severity vulnerabilities** in `minimatch` (`7.0.0 - 11.0.7`) via devDependency `nodemon` (`>=3.1.12`): `GHSA-g3hv-75wg-m249` (ReDoS via globparts amplification) and `GHSA-c859-jr93-m5j4` (`minimatch.escape()`). |
+-| **npm audit (prod)** | Dependency vulnerability analysis (production only) | `npm audit --omit=dev` | **0 vulnerabilities** across production dependencies (`bcrypt`, `dotenv`, `express`, `jsonwebtoken`, `pg`). |
+-
+----
+-
+-### A2. AI-Assisted Security Review & A3. Human Validation Record
+-
+-All source files under `src/` were reviewed against the five target vulnerability categories from Laboratory 7 plus general security posture:
+-
+-| Vulnerability Category | Finding & Code Location | Severity | Validation Evidence & Status |
+-| :--- | :--- | :--- | :--- |
+-| **V1(a) – Role-Based Access Control (RBAC)** | `src/routes/job.routes.js` (`POST /api/jobs`) and `src/routes/student.routes.js` (`GET /api/students/search`) | **Verified Mitigated** | `authorize('recruiter', 'admin')` middleware (`src/middleware/auth.js`) enforces role checks. Test `V1(a) RBAC` in `tests/app.test.js` confirmed student receives `403 Forbidden` when attempting `POST /api/jobs`, while recruiter receives `201 Created`. |
+-| **V1(b) – Object-Level Authorization (IDOR)** | `src/routes/eligibility.routes.js` (`GET /api/eligibility/:jobId`, `GET /api/eligibility/student/:studentId/job/:jobId`) and `src/routes/offer.routes.js` (`GET /api/offers/:token/download`) | **Verified Mitigated** | Primary eligibility route derives `studentId` directly from `req.user.studentId` (JWT session). Secondary route verifies `req.user.studentId === requestedStudentId` or privileged role (`admin`/`recruiter`). Offer download verifies `req.user.studentId === offer.student_id` or `admin`. Test `V1(b) IDOR` confirmed `403 Forbidden` on cross-student access. |
+-| **V3 – Sensitive Data Exposure** | `src/services/eligibility.service.js`, `src/repositories/student.repository.js` | **Verified Mitigated** | Eligibility response returns only `{ jobId, jobTitle, company, eligible, reasons, studentSummary: { branch, cgpa, backlogs } }`. Student search and lookup exclude `phone` and `personal_email` PII. Verified in `tests/app.test.js` (`phone === undefined`, `personal_email === undefined`). |
+-| **V4 – Predictable Identifiers** | `src/repositories/offer.repository.js`, `src/routes/offer.routes.js` | **Verified Mitigated** | Offer letters use 48-char cryptographically random hex tokens (`crypto.randomBytes(24).toString('hex')`) and UUID filenames (`offer-${crypto.randomUUID()}.txt`), plus strict token format validation (`/^[a-f0-9]{48}$/i`) and ownership verification. |
+-| **V5 – SQL Injection** | `src/repositories/student.repository.js`, `src/routes/student.routes.js` | **Verified Mitigated** | PostgreSQL queries use parameterized placeholders (`$1`, e.g., `WHERE branch = $1`). Route also validates `branch` against `/^[A-Z0-9_-]{2,16}$/`. Test `V5 SQL Injection` confirmed `CSE' OR '1'='1` is rejected with `400 Bad Request`. |
+-| **Other – DevDependency CVE & Hardening** | `package.json` (`nodemon` -> `minimatch`), `src/config/env.js`, `src/app.js` | **Low / Moderate (Dev-only)** | `minimatch` moderate advisories affect only `nodemon` (devDependency, not shipped in production). `src/app.js` disables `x-powered-by`, sets `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, and bounds JSON body size to `100kb`. `src/config/env.js` throws at startup if `NODE_ENV=production` and `JWT_SECRET` is unset. |
+-
+----
+-
+-## Part B – Security Correction
+-
+-### B1–B3. Selected Findings & Controls Applied
+-
+-1. **DevDependency Vulnerability (`nodemon` / `minimatch`)**
+-   - **Assessment:** `npm audit` reported 2 moderate vulnerabilities in `minimatch` via `nodemon`. `npm audit fix --force` would downgrade `nodemon` to `3.1.11` (a breaking change). Since `nodemon` is strictly a development watcher and `npm audit --omit=dev` reports **0 vulnerabilities**, production runtime is unaffected.
+-   - **Recommendation:** Keep `nodemon` out of production deployments (`npm ci --omit=dev`) or replace `npm run dev` with Node's built-in `node --watch src/server.js` in future maintenance.
+-2. **Proactive Security Design Verification (Preventative Controls)**
+-   - **IDOR Prevention (`src/routes/eligibility.routes.js`):** Derived `studentId` from `req.user.studentId` on `GET /api/eligibility/:jobId` and enforced object-level ownership on `GET /api/eligibility/student/:studentId/job/:jobId`.
+-   - **SQL Injection Prevention (`src/repositories/student.repository.js`):** Used parameterized queries (`$1`) in `searchByBranch` and input allowlisting in `src/routes/student.routes.js`.
+-
+----
+-
+-## Part C – Security Verification and Review
+-
+-### C1. Security Verification Tests (`npm test`)
+-
+-Executed `node --test tests/*.test.js` (`6/6` tests passed, `0` failed, `0` skipped):
+-
+-| Test Scenario | Expected Result | Actual Result |
+-| :--- | :--- | :--- |
+-| Health check & security headers (`GET /health`) | `200 OK` with `nosniff` & `DENY` headers | **PASS** |
+-| Student attempts `POST /api/jobs` (V1a RBAC) | `403 Forbidden`; Recruiter gets `201 Created` | **PASS** |
+-| Student checks own eligibility & attempts IDOR on student 2 (V1b & V3) | `200 OK` without PII for self; `403 Forbidden` for student 2 | **PASS** |
+-| Offer letter token entropy & cross-student download attempt (V4) | 48-char hex token; `200 OK` for owner, `403 Forbidden` for others | **PASS** |
+-| Branch search with valid branch vs. `CSE' OR '1'='1` (V5 SQLi) | `200 OK` for `CSE`; `400 Bad Request` for SQLi payload | **PASS** |
+-| Student registration & eligibility regression flow | `201 Created` and `200 OK` eligibility check | **PASS** |
+-
+-### C2. Rerun Automated Security Analysis
+-- `npm audit --omit=dev`: **0 vulnerabilities** in production dependencies.
+-- `npm audit` (including devDependencies): **2 moderate** in `minimatch` via `nodemon` (dev-only).
+-
+-### C3. Regression Testing
+-- All 6 functional and security tests in `tests/app.test.js` pass (`duration_ms: 1093.601`), verifying login, registration, job listing/creation, eligibility calculation, student branch search, and offer-letter downloads.
+-
+-### C4. Privacy, Licensing, and Accountability Review
+-
+-| Review Category | Activity | Observation / Corrective Action |
+-| :--- | :--- | :--- |
+-| **Data Privacy (DPDPA 2023)** | Review student personal data handling | Sensitive fields (`phone`, `personal_email`, `password_hash`) are excluded from eligibility, job, and branch search APIs. Only academic metrics (`branch`, `cgpa`, `backlogs`) required for placement eligibility are returned (data minimization). |
+-| **Software Licensing** | Executed `npx --yes license-checker --summary` | Observed dependency licenses: **MIT (106), ISC (12), BSD-3-Clause (2), BSD-2-Clause (1), Apache-2.0 (1), BlueOak-1.0.0 (1)**. All are permissive open-source licenses compatible with academic/commercial distribution; no copyleft conflicts. |
+-| **Developer Accountability** | Confirm human review of AI-assisted code and security checks | All routes, middleware, parameterized queries, and `tests/app.test.js` security assertions were reviewed and verified via automated test execution. |
+-
+-### C5. Security Review Record (REV)
+-
+-| Vulnerability & Code Location | Severity | Control / Correction | Verification Result |
+-| :--- | :--- | :--- | :--- |
+-| V1(a) RBAC – `src/routes/job.routes.js` | High | `authorize('recruiter', 'admin')` middleware | **PASS** (`403` for student) |
+-| V1(b) IDOR – `src/routes/eligibility.routes.js` | High | Session-derived `req.user.studentId` + ownership check | **PASS** (`403` on cross-student access) |
+-| V3 Sensitive Data Exposure – `src/services/eligibility.service.js` | Medium | Minimized response DTO; PII excluded | **PASS** (`phone`/`personal_email` omitted) |
+-| V4 Predictable Identifiers – `src/repositories/offer.repository.js` | High | `crypto.randomBytes(24)` token + UUID filename + ownership check | **PASS** (`403` for non-owner) |
+-| V5 SQL Injection – `src/repositories/student.repository.js` | High | Parameterized query (`$1`) + branch allowlist regex | **PASS** (`400` on SQLi payload) |
+-
+-### Final Review Observations
+-
+-| Review Item | Result / Evidence |
+-| :--- | :--- |
+-| **Remaining security concerns** | 2 moderate advisories in dev-only `nodemon` (`minimatch`); 0 vulnerabilities in production dependencies (`npm audit --omit=dev`). Semgrep CLI not installed locally. |
+-| **Privacy, licensing & accountability observations** | DPDPA 2023 data minimization followed; all 123 inspected dependency packages use permissive licenses (MIT/ISC/BSD/Apache-2.0/BlueOak-1.0.0). |
+-| **Regression testing** | **PASS** (`6/6` tests passing in `tests/app.test.js`) |
+-| **Final decision** | **APPROVED** (for local/controlled deployment with `npm ci --omit=dev` and `JWT_SECRET` set in production) |
+-| **Reviewer / Date** | AI-Assisted Security Review / 2026-12-11 |
+-
+----
+-
+-## Submission Checklist
+-- [x] Automated security analysis reports (`reports/npm-audit-before.txt`, `npm audit --omit=dev`)
+-- [x] AI-assisted security review findings (Part A2)
+-- [x] Human validation and prioritization (Part A3)
+-- [x] Security controls & corrections documented (Part B)
+-- [x] Security verification results (`tests/app.test.js`, 6/6 PASS)
+-- [x] Regression testing results (6/6 PASS)
+-- [x] Privacy, licensing, and accountability review (`npx license-checker --summary`)
+-- [x] Completed Security Review Record (REV) and Final Review Observations (Part C5)
+diff --git a/src/app.js b/src/app.js
+index 32b8fb2..2572b58 100644
+--- a/src/app.js
++++ b/src/app.js
+@@ -1,37 +1,45 @@
+-const path = require('path');
+ const express = require('express');
++require('dotenv').config();
+ 
+ const authRoutes = require('./routes/auth.routes');
+-const jobRoutes = require('./routes/job.routes');
++const studentsRoutes = require('./routes/students.routes');
++const jobsRoutes = require('./routes/jobs.routes');
+ const eligibilityRoutes = require('./routes/eligibility.routes');
+-const studentRoutes = require('./routes/student.routes');
+-const offerRoutes = require('./routes/offer.routes');
++const offersRoutes = require('./routes/offers.routes');
+ 
+ const app = express();
+ 
+-app.disable('x-powered-by');
+-app.use((req, res, next) => {
+-  res.setHeader('X-Content-Type-Options', 'nosniff');
+-  res.setHeader('X-Frame-Options', 'DENY');
+-  res.setHeader('Referrer-Policy', 'no-referrer');
+-  next();
+-});
+-
+-app.use(express.json({ limit: '100kb' }));
+-app.use(express.static(path.join(__dirname, '..', 'public')));
++app.use(express.json());
+ 
++// Public health check
+ app.get('/health', (req, res) => {
+-  res.json({ status: 'ok', service: 'talent-hub' });
++  res.status(200).json({ status: 'ok' });
+ });
+ 
++// API routes
+ app.use('/api/auth', authRoutes);
+-app.use('/api/jobs', jobRoutes);
++app.use('/api/students', studentsRoutes);
++app.use('/api/jobs', jobsRoutes);
+ app.use('/api/eligibility', eligibilityRoutes);
+-app.use('/api/students', studentRoutes);
+-app.use('/api/offers', offerRoutes);
++app.use('/api/offers', offersRoutes);
+ 
++// 404 handler
+ app.use((req, res) => {
+-  res.status(404).json({ error: 'Endpoint not found' });
++  res.status(404).json({ error: 'Not found' });
+ });
+ 
++// Centralized error handler (never leaks stack traces or SQL errors)
++app.use((err, req, res, next) => {
++  const status = err.status || 500;
++  const message = status >= 500 ? 'Internal server error' : err.message;
++  res.status(status).json({ error: message });
++});
++
++const PORT = process.env.PORT || 3000;
++if (require.main === module) {
++  app.listen(PORT, () => {
++    console.log(`Talent Hub running on port ${PORT}`);
++  });
++}
++
+ module.exports = app;
+diff --git a/src/config/env.js b/src/config/env.js
+deleted file mode 100644
+index 50e949c..0000000
+--- a/src/config/env.js
++++ /dev/null
+@@ -1,15 +0,0 @@
+-require('dotenv').config();
+-
+-const isProduction = process.env.NODE_ENV === 'production';
+-
+-if (isProduction && !process.env.JWT_SECRET) {
+-  throw new Error('FATAL: JWT_SECRET environment variable must be set in production.');
+-}
+-
+-module.exports = {
+-  port: Number(process.env.PORT) || 3000,
+-  jwtSecret: process.env.JWT_SECRET || 'talenthub-local-dev-secret-change-me',
+-  jwtExpiresIn: process.env.JWT_EXPIRES_IN || '2h',
+-  databaseUrl: process.env.DATABASE_URL || '',
+-  nodeEnv: process.env.NODE_ENV || 'development',
+-};
+diff --git a/src/db/index.js b/src/db/index.js
+deleted file mode 100644
+index 2a6a850..0000000
+--- a/src/db/index.js
++++ /dev/null
+@@ -1,27 +0,0 @@
+-const { Pool } = require('pg');
+-const env = require('../config/env');
+-
+-let pool = null;
+-
+-if (env.databaseUrl) {
+-  pool = new Pool({
+-    connectionString: env.databaseUrl,
+-  });
+-}
+-
+-function isPgEnabled() {
+-  return pool !== null;
+-}
+-
+-async function query(text, params = []) {
+-  if (!pool) {
+-    throw new Error('PostgreSQL pool is not configured; using in-memory store.');
+-  }
+-  return pool.query(text, params);
+-}
+-
+-module.exports = {
+-  isPgEnabled,
+-  query,
+-  pool,
+-};
+diff --git a/src/db/memoryStore.js b/src/db/memoryStore.js
+deleted file mode 100644
+index 78cdf3b..0000000
+--- a/src/db/memoryStore.js
++++ /dev/null
+@@ -1,146 +0,0 @@
+-const bcrypt = require('bcrypt');
+-const crypto = require('crypto');
+-
+-/**
+- * In-memory data store used when DATABASE_URL is not configured.
+- * Mirrors the PostgreSQL schema for local development and automated testing.
+- */
+-function createInitialState() {
+-  const passwordHash = bcrypt.hashSync('Password@123', 10);
+-
+-  const users = [
+-    {
+-      id: 1,
+-      name: 'Aarav Sharma',
+-      email: 'aarav@kletech.ac.in',
+-      password_hash: passwordHash,
+-      role: 'student',
+-      created_at: new Date().toISOString(),
+-    },
+-    {
+-      id: 2,
+-      name: 'Priya Nair',
+-      email: 'priya@kletech.ac.in',
+-      password_hash: passwordHash,
+-      role: 'student',
+-      created_at: new Date().toISOString(),
+-    },
+-    {
+-      id: 3,
+-      name: 'TechCorp Recruiter',
+-      email: 'recruiter@techcorp.com',
+-      password_hash: passwordHash,
+-      role: 'recruiter',
+-      created_at: new Date().toISOString(),
+-    },
+-    {
+-      id: 4,
+-      name: 'Placement Admin',
+-      email: 'admin@kletech.ac.in',
+-      password_hash: passwordHash,
+-      role: 'admin',
+-      created_at: new Date().toISOString(),
+-    },
+-  ];
+-
+-  const students = [
+-    {
+-      id: 1,
+-      user_id: 1,
+-      usn: '01FE23BCS001',
+-      branch: 'CSE',
+-      cgpa: 8.75,
+-      backlogs: 0,
+-      graduation_year: 2027,
+-      phone: '+91-9876543210',
+-      personal_email: 'aarav.personal@example.com',
+-    },
+-    {
+-      id: 2,
+-      user_id: 2,
+-      usn: '01FE23BEC014',
+-      branch: 'ECE',
+-      cgpa: 7.40,
+-      backlogs: 1,
+-      graduation_year: 2027,
+-      phone: '+91-9123456780',
+-      personal_email: 'priya.personal@example.com',
+-    },
+-  ];
+-
+-  const jobs = [
+-    {
+-      id: 1,
+-      title: 'Software Engineer Intern',
+-      company: 'TechCorp',
+-      description: 'Full-stack Node.js and cloud engineering internship.',
+-      min_cgpa: 7.5,
+-      allowed_branches: ['CSE', 'ISE', 'AIML'],
+-      max_backlogs: 0,
+-      package_lpa: 12.0,
+-      created_by: 3,
+-      created_at: new Date().toISOString(),
+-    },
+-    {
+-      id: 2,
+-      title: 'Embedded Systems Engineer',
+-      company: 'SiliconWorks',
+-      description: 'Firmware and hardware-software co-design role.',
+-      min_cgpa: 7.0,
+-      allowed_branches: ['ECE', 'EEE', 'CSE'],
+-      max_backlogs: 1,
+-      package_lpa: 9.5,
+-      created_by: 3,
+-      created_at: new Date().toISOString(),
+-    },
+-  ];
+-
+-  const offer_letters = [
+-    {
+-      id: 1,
+-      student_id: 1,
+-      job_id: 1,
+-      token: crypto.randomBytes(24).toString('hex'),
+-      filename: `offer-${crypto.randomUUID()}.txt`,
+-      content: 'Congratulations Aarav Sharma! You have been offered Software Engineer Intern at TechCorp (12.0 LPA).',
+-      issued_at: new Date().toISOString(),
+-    },
+-    {
+-      id: 2,
+-      student_id: 2,
+-      job_id: 2,
+-      token: crypto.randomBytes(24).toString('hex'),
+-      filename: `offer-${crypto.randomUUID()}.txt`,
+-      content: 'Congratulations Priya Nair! You have been offered Embedded Systems Engineer at SiliconWorks (9.5 LPA).',
+-      issued_at: new Date().toISOString(),
+-    },
+-  ];
+-
+-  return {
+-    users,
+-    students,
+-    jobs,
+-    offer_letters,
+-    counters: {
+-      users: users.length,
+-      students: students.length,
+-      jobs: jobs.length,
+-      offer_letters: offer_letters.length,
+-    },
+-  };
+-}
+-
+-let state = createInitialState();
+-
+-function resetMemoryStore() {
+-  state = createInitialState();
+-}
+-
+-function getMemoryStore() {
+-  return state;
+-}
+-
+-module.exports = {
+-  getMemoryStore,
+-  resetMemoryStore,
+-};
+diff --git a/src/db/schema.sql b/src/db/schema.sql
+deleted file mode 100644
+index 4c3f129..0000000
+--- a/src/db/schema.sql
++++ /dev/null
+@@ -1,45 +0,0 @@
+--- TalentHub PostgreSQL Schema
+-
+-CREATE TABLE IF NOT EXISTS users (
+-  id SERIAL PRIMARY KEY,
+-  name VARCHAR(120) NOT NULL,
+-  email VARCHAR(255) UNIQUE NOT NULL,
+-  password_hash TEXT NOT NULL,
+-  role VARCHAR(20) NOT NULL CHECK (role IN ('student', 'recruiter', 'admin')),
+-  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+-);
+-
+-CREATE TABLE IF NOT EXISTS students (
+-  id SERIAL PRIMARY KEY,
+-  user_id INTEGER UNIQUE NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+-  usn VARCHAR(32) UNIQUE NOT NULL,
+-  branch VARCHAR(32) NOT NULL,
+-  cgpa NUMERIC(3, 2) NOT NULL,
+-  backlogs INTEGER NOT NULL DEFAULT 0,
+-  graduation_year INTEGER NOT NULL,
+-  phone VARCHAR(20),
+-  personal_email VARCHAR(255)
+-);
+-
+-CREATE TABLE IF NOT EXISTS jobs (
+-  id SERIAL PRIMARY KEY,
+-  title VARCHAR(150) NOT NULL,
+-  company VARCHAR(150) NOT NULL,
+-  description TEXT,
+-  min_cgpa NUMERIC(3, 2) NOT NULL DEFAULT 0.0,
+-  allowed_branches TEXT[] NOT NULL,
+-  max_backlogs INTEGER NOT NULL DEFAULT 0,
+-  package_lpa NUMERIC(5, 2) NOT NULL,
+-  created_by INTEGER NOT NULL REFERENCES users(id),
+-  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+-);
+-
+-CREATE TABLE IF NOT EXISTS offer_letters (
+-  id SERIAL PRIMARY KEY,
+-  student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+-  job_id INTEGER NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,
+-  token VARCHAR(64) UNIQUE NOT NULL,
+-  filename VARCHAR(255) NOT NULL,
+-  content TEXT NOT NULL,
+-  issued_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+-);
+diff --git a/src/middleware/auth.js b/src/middleware/auth.js
+index 523c59c..6361c41 100644
+--- a/src/middleware/auth.js
++++ b/src/middleware/auth.js
+@@ -1,27 +1,22 @@
+ const jwt = require('jsonwebtoken');
+-const env = require('../config/env');
+ 
+-/**
+- * Verifies the Bearer JWT and attaches the authenticated user to req.user.
+- */
+ function authenticate(req, res, next) {
+-  const authHeader = req.headers.authorization || '';
+-  if (!authHeader.startsWith('Bearer ')) {
+-    return res.status(401).json({ error: 'Authentication required' });
++  const authHeader = req.headers.authorization;
++  if (!authHeader || !authHeader.startsWith('Bearer ')) {
++    return res.status(401).json({ error: 'Authorization token required' });
+   }
+ 
+   const token = authHeader.slice(7).trim();
+   if (!token) {
+-    return res.status(401).json({ error: 'Authentication token missing' });
++    return res.status(401).json({ error: 'Authorization token missing' });
+   }
+ 
+   try {
+-    const payload = jwt.verify(token, env.jwtSecret);
++    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+     req.user = {
+-      id: payload.id,
+-      email: payload.email,
+-      role: payload.role,
+-      studentId: payload.studentId || null,
++      id: decoded.id,
++      role: decoded.role,
++      studentId: decoded.studentId || null,
+     };
+     return next();
+   } catch (err) {
+@@ -29,23 +24,4 @@ function authenticate(req, res, next) {
+   }
+ }
+ 
+-/**
+- * Role-Based Access Control (RBAC) middleware.
+- * @param {...string} allowedRoles
+- */
+-function authorize(...allowedRoles) {
+-  return (req, res, next) => {
+-    if (!req.user) {
+-      return res.status(401).json({ error: 'Authentication required' });
+-    }
+-    if (!allowedRoles.includes(req.user.role)) {
+-      return res.status(403).json({ error: 'Forbidden: insufficient role permissions' });
+-    }
+-    return next();
+-  };
+-}
+-
+-module.exports = {
+-  authenticate,
+-  authorize,
+-};
++module.exports = authenticate;
+diff --git a/src/repositories/job.repository.js b/src/repositories/job.repository.js
+deleted file mode 100644
+index 7720fc9..0000000
+--- a/src/repositories/job.repository.js
++++ /dev/null
+@@ -1,62 +0,0 @@
+-const db = require('../db');
+-const { getMemoryStore } = require('../db/memoryStore');
+-
+-async function listJobs() {
+-  if (db.isPgEnabled()) {
+-    const result = await db.query(
+-      'SELECT id, title, company, description, min_cgpa, allowed_branches, max_backlogs, package_lpa, created_by, created_at FROM jobs ORDER BY id DESC'
+-    );
+-    return result.rows;
+-  }
+-
+-  const store = getMemoryStore();
+-  return [...store.jobs].sort((a, b) => b.id - a.id);
+-}
+-
+-async function findById(jobId) {
+-  if (db.isPgEnabled()) {
+-    const result = await db.query(
+-      'SELECT id, title, company, description, min_cgpa, allowed_branches, max_backlogs, package_lpa, created_by, created_at FROM jobs WHERE id = $1',
+-      [jobId]
+-    );
+-    return result.rows[0] || null;
+-  }
+-
+-  const store = getMemoryStore();
+-  return store.jobs.find((j) => j.id === Number(jobId)) || null;
+-}
+-
+-async function createJob({ title, company, description, minCgpa, allowedBranches, maxBacklogs, packageLpa, createdBy }) {
+-  if (db.isPgEnabled()) {
+-    const result = await db.query(
+-      `INSERT INTO jobs (title, company, description, min_cgpa, allowed_branches, max_backlogs, package_lpa, created_by)
+-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+-       RETURNING id, title, company, description, min_cgpa, allowed_branches, max_backlogs, package_lpa, created_by, created_at`,
+-      [title, company, description, minCgpa, allowedBranches, maxBacklogs, packageLpa, createdBy]
+-    );
+-    return result.rows[0];
+-  }
+-
+-  const store = getMemoryStore();
+-  store.counters.jobs += 1;
+-  const job = {
+-    id: store.counters.jobs,
+-    title,
+-    company,
+-    description: description || '',
+-    min_cgpa: Number(minCgpa),
+-    allowed_branches: allowedBranches,
+-    max_backlogs: Number(maxBacklogs),
+-    package_lpa: Number(packageLpa),
+-    created_by: createdBy,
+-    created_at: new Date().toISOString(),
+-  };
+-  store.jobs.push(job);
+-  return job;
+-}
+-
+-module.exports = {
+-  listJobs,
+-  findById,
+-  createJob,
+-};
+diff --git a/src/repositories/offer.repository.js b/src/repositories/offer.repository.js
+deleted file mode 100644
+index 345a5ea..0000000
+--- a/src/repositories/offer.repository.js
++++ /dev/null
+@@ -1,80 +0,0 @@
+-const crypto = require('crypto');
+-const db = require('../db');
+-const { getMemoryStore } = require('../db/memoryStore');
+-
+-async function listByStudentId(studentId) {
+-  if (db.isPgEnabled()) {
+-    const result = await db.query(
+-      'SELECT id, student_id, job_id, token, filename, issued_at FROM offer_letters WHERE student_id = $1 ORDER BY issued_at DESC',
+-      [studentId]
+-    );
+-    return result.rows;
+-  }
+-
+-  const store = getMemoryStore();
+-  return store.offer_letters
+-    .filter((o) => o.student_id === Number(studentId))
+-    .map(({ id, student_id, job_id, token, filename, issued_at }) => ({
+-      id,
+-      student_id,
+-      job_id,
+-      token,
+-      filename,
+-      issued_at,
+-    }));
+-}
+-
+-async function findByToken(token) {
+-  if (db.isPgEnabled()) {
+-    const result = await db.query(
+-      'SELECT id, student_id, job_id, token, filename, content, issued_at FROM offer_letters WHERE token = $1',
+-      [token]
+-    );
+-    return result.rows[0] || null;
+-  }
+-
+-  const store = getMemoryStore();
+-  return store.offer_letters.find((o) => o.token === token) || null;
+-}
+-
+-async function createOfferLetter({ studentId, jobId, content }) {
+-  const token = crypto.randomBytes(24).toString('hex');
+-  const filename = `offer-${crypto.randomUUID()}.txt`;
+-
+-  if (db.isPgEnabled()) {
+-    const result = await db.query(
+-      `INSERT INTO offer_letters (student_id, job_id, token, filename, content)
+-       VALUES ($1, $2, $3, $4, $5)
+-       RETURNING id, student_id, job_id, token, filename, issued_at`,
+-      [studentId, jobId, token, filename, content]
+-    );
+-    return result.rows[0];
+-  }
+-
+-  const store = getMemoryStore();
+-  store.counters.offer_letters += 1;
+-  const offer = {
+-    id: store.counters.offer_letters,
+-    student_id: Number(studentId),
+-    job_id: Number(jobId),
+-    token,
+-    filename,
+-    content,
+-    issued_at: new Date().toISOString(),
+-  };
+-  store.offer_letters.push(offer);
+-  return {
+-    id: offer.id,
+-    student_id: offer.student_id,
+-    job_id: offer.job_id,
+-    token: offer.token,
+-    filename: offer.filename,
+-    issued_at: offer.issued_at,
+-  };
+-}
+-
+-module.exports = {
+-  listByStudentId,
+-  findByToken,
+-  createOfferLetter,
+-};
+diff --git a/src/repositories/student.repository.js b/src/repositories/student.repository.js
+deleted file mode 100644
+index e9f7c81..0000000
+--- a/src/repositories/student.repository.js
++++ /dev/null
+@@ -1,119 +0,0 @@
+-const db = require('../db');
+-const { getMemoryStore } = require('../db/memoryStore');
+-
+-async function findByUserId(userId) {
+-  if (db.isPgEnabled()) {
+-    const result = await db.query(
+-      'SELECT id, user_id, usn, branch, cgpa, backlogs, graduation_year FROM students WHERE user_id = $1',
+-      [userId]
+-    );
+-    return result.rows[0] || null;
+-  }
+-
+-  const store = getMemoryStore();
+-  const s = store.students.find((st) => st.user_id === Number(userId));
+-  if (!s) return null;
+-  return {
+-    id: s.id,
+-    user_id: s.user_id,
+-    usn: s.usn,
+-    branch: s.branch,
+-    cgpa: s.cgpa,
+-    backlogs: s.backlogs,
+-    graduation_year: s.graduation_year,
+-  };
+-}
+-
+-async function findById(studentId) {
+-  if (db.isPgEnabled()) {
+-    const result = await db.query(
+-      'SELECT id, user_id, usn, branch, cgpa, backlogs, graduation_year FROM students WHERE id = $1',
+-      [studentId]
+-    );
+-    return result.rows[0] || null;
+-  }
+-
+-  const store = getMemoryStore();
+-  const s = store.students.find((st) => st.id === Number(studentId));
+-  if (!s) return null;
+-  return {
+-    id: s.id,
+-    user_id: s.user_id,
+-    usn: s.usn,
+-    branch: s.branch,
+-    cgpa: s.cgpa,
+-    backlogs: s.backlogs,
+-    graduation_year: s.graduation_year,
+-  };
+-}
+-
+-async function createStudent({ userId, usn, branch, cgpa, backlogs = 0, graduationYear, phone = null, personalEmail = null }) {
+-  if (db.isPgEnabled()) {
+-    const result = await db.query(
+-      `INSERT INTO students (user_id, usn, branch, cgpa, backlogs, graduation_year, phone, personal_email)
+-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+-       RETURNING id, user_id, usn, branch, cgpa, backlogs, graduation_year`,
+-      [userId, usn, branch, cgpa, backlogs, graduationYear, phone, personalEmail]
+-    );
+-    return result.rows[0];
+-  }
+-
+-  const store = getMemoryStore();
+-  store.counters.students += 1;
+-  const student = {
+-    id: store.counters.students,
+-    user_id: userId,
+-    usn,
+-    branch,
+-    cgpa: Number(cgpa),
+-    backlogs: Number(backlogs),
+-    graduation_year: Number(graduationYear),
+-    phone,
+-    personal_email: personalEmail,
+-  };
+-  store.students.push(student);
+-  return {
+-    id: student.id,
+-    user_id: student.user_id,
+-    usn: student.usn,
+-    branch: student.branch,
+-    cgpa: student.cgpa,
+-    backlogs: student.backlogs,
+-    graduation_year: student.graduation_year,
+-  };
+-}
+-
+-/**
+- * Searches students by branch using parameterized queries.
+- * Excludes sensitive PII (phone, personal_email) from search responses.
+- */
+-async function searchByBranch(branch) {
+-  if (db.isPgEnabled()) {
+-    const result = await db.query(
+-      'SELECT id, user_id, usn, branch, cgpa, backlogs, graduation_year FROM students WHERE branch = $1 ORDER BY cgpa DESC',
+-      [branch]
+-    );
+-    return result.rows;
+-  }
+-
+-  const store = getMemoryStore();
+-  return store.students
+-    .filter((s) => s.branch === branch)
+-    .map((s) => ({
+-      id: s.id,
+-      user_id: s.user_id,
+-      usn: s.usn,
+-      branch: s.branch,
+-      cgpa: s.cgpa,
+-      backlogs: s.backlogs,
+-      graduation_year: s.graduation_year,
+-    }))
+-    .sort((a, b) => b.cgpa - a.cgpa);
+-}
+-
+-module.exports = {
+-  findByUserId,
+-  findById,
+-  createStudent,
+-  searchByBranch,
+-};
+diff --git a/src/repositories/user.repository.js b/src/repositories/user.repository.js
+deleted file mode 100644
+index cfb3018..0000000
+--- a/src/repositories/user.repository.js
++++ /dev/null
+@@ -1,49 +0,0 @@
+-const db = require('../db');
+-const { getMemoryStore } = require('../db/memoryStore');
+-
+-async function findByEmail(email) {
+-  if (db.isPgEnabled()) {
+-    const result = await db.query(
+-      'SELECT id, name, email, password_hash, role, created_at FROM users WHERE email = $1',
+-      [email]
+-    );
+-    return result.rows[0] || null;
+-  }
+-
+-  const store = getMemoryStore();
+-  return store.users.find((u) => u.email.toLowerCase() === String(email).toLowerCase()) || null;
+-}
+-
+-async function createUser({ name, email, passwordHash, role }) {
+-  if (db.isPgEnabled()) {
+-    const result = await db.query(
+-      'INSERT INTO users (name, email, password_hash, role) VALUES ($1, $2, $3, $4) RETURNING id, name, email, role, created_at',
+-      [name, email, passwordHash, role]
+-    );
+-    return result.rows[0];
+-  }
+-
+-  const store = getMemoryStore();
+-  store.counters.users += 1;
+-  const user = {
+-    id: store.counters.users,
+-    name,
+-    email,
+-    password_hash: passwordHash,
+-    role,
+-    created_at: new Date().toISOString(),
+-  };
+-  store.users.push(user);
+-  return {
+-    id: user.id,
+-    name: user.name,
+-    email: user.email,
+-    role: user.role,
+-    created_at: user.created_at,
+-  };
+-}
+-
+-module.exports = {
+-  findByEmail,
+-  createUser,
+-};
+diff --git a/src/routes/auth.routes.js b/src/routes/auth.routes.js
+index 1cb24d3..c156920 100644
+--- a/src/routes/auth.routes.js
++++ b/src/routes/auth.routes.js
+@@ -1,120 +1,9 @@
+ const express = require('express');
+-const bcrypt = require('bcrypt');
+-const jwt = require('jsonwebtoken');
+-const env = require('../config/env');
+-const userRepo = require('../repositories/user.repository');
+-const studentRepo = require('../repositories/student.repository');
++const authController = require('../controllers/auth.controller');
+ 
+ const router = express.Router();
+ 
+-router.post('/register', async (req, res) => {
+-  try {
+-    const { name, email, password, role = 'student', usn, branch, cgpa, backlogs, graduationYear } = req.body;
+-
+-    if (!name || !email || !password) {
+-      return res.status(400).json({ error: 'Name, email, and password are required' });
+-    }
+-    if (!['student', 'recruiter'].includes(role)) {
+-      return res.status(400).json({ error: 'Invalid role for self-registration' });
+-    }
+-
+-    const existing = await userRepo.findByEmail(email);
+-    if (existing) {
+-      return res.status(409).json({ error: 'Email already registered' });
+-    }
+-
+-    if (role === 'student' && (!usn || !branch || cgpa === undefined || !graduationYear)) {
+-      return res.status(400).json({ error: 'Student registration requires usn, branch, cgpa, and graduationYear' });
+-    }
+-
+-    const passwordHash = await bcrypt.hash(password, 10);
+-    const user = await userRepo.createUser({ name, email, passwordHash, role });
+-
+-    let student = null;
+-    if (role === 'student') {
+-      student = await studentRepo.createStudent({
+-        userId: user.id,
+-        usn,
+-        branch: String(branch).toUpperCase(),
+-        cgpa: Number(cgpa),
+-        backlogs: Number(backlogs || 0),
+-        graduationYear: Number(graduationYear),
+-      });
+-    }
+-
+-    const token = jwt.sign(
+-      {
+-        id: user.id,
+-        email: user.email,
+-        role: user.role,
+-        studentId: student ? student.id : null,
+-      },
+-      env.jwtSecret,
+-      { expiresIn: env.jwtExpiresIn }
+-    );
+-
+-    return res.status(201).json({
+-      token,
+-      user: {
+-        id: user.id,
+-        name: user.name,
+-        email: user.email,
+-        role: user.role,
+-        studentId: student ? student.id : null,
+-      },
+-    });
+-  } catch (err) {
+-    return res.status(500).json({ error: 'Registration failed' });
+-  }
+-});
+-
+-router.post('/login', async (req, res) => {
+-  try {
+-    const { email, password } = req.body;
+-    if (!email || !password) {
+-      return res.status(400).json({ error: 'Email and password are required' });
+-    }
+-
+-    const user = await userRepo.findByEmail(email);
+-    if (!user) {
+-      return res.status(401).json({ error: 'Invalid credentials' });
+-    }
+-
+-    const valid = await bcrypt.compare(password, user.password_hash);
+-    if (!valid) {
+-      return res.status(401).json({ error: 'Invalid credentials' });
+-    }
+-
+-    let studentId = null;
+-    if (user.role === 'student') {
+-      const student = await studentRepo.findByUserId(user.id);
+-      studentId = student ? student.id : null;
+-    }
+-
+-    const token = jwt.sign(
+-      {
+-        id: user.id,
+-        email: user.email,
+-        role: user.role,
+-        studentId,
+-      },
+-      env.jwtSecret,
+-      { expiresIn: env.jwtExpiresIn }
+-    );
+-
+-    return res.json({
+-      token,
+-      user: {
+-        id: user.id,
+-        name: user.name,
+-        email: user.email,
+-        role: user.role,
+-        studentId,
+-      },
+-    });
+-  } catch (err) {
+-    return res.status(500).json({ error: 'Login failed' });
+-  }
+-});
++router.post('/register', authController.register);
++router.post('/login', authController.login);
+ 
+ module.exports = router;
+diff --git a/src/routes/eligibility.routes.js b/src/routes/eligibility.routes.js
+index b1e4884..5a4cff7 100644
+--- a/src/routes/eligibility.routes.js
++++ b/src/routes/eligibility.routes.js
+@@ -1,53 +1,9 @@
+ const express = require('express');
+-const { authenticate, authorize } = require('../middleware/auth');
+-const { calculateEligibility } = require('../services/eligibility.service');
++const authenticate = require('../middleware/auth');
++const eligibilityController = require('../controllers/eligibility.controller');
+ 
+ const router = express.Router();
+ 
+-/**
+- * Authenticated student checks their own eligibility for a job.
+- * Student ID is derived strictly from the verified JWT session (prevents IDOR).
+- */
+-router.get('/:jobId', authenticate, authorize('student'), async (req, res) => {
+-  try {
+-    if (!req.user.studentId) {
+-      return res.status(404).json({ error: 'Student profile not linked to account' });
+-    }
+-    const jobId = Number(req.params.jobId);
+-    if (!Number.isInteger(jobId) || jobId <= 0) {
+-      return res.status(400).json({ error: 'Invalid jobId' });
+-    }
+-
+-    const result = await calculateEligibility(req.user.studentId, jobId);
+-    return res.json(result);
+-  } catch (err) {
+-    return res.status(err.status || 500).json({ error: err.message || 'Eligibility check failed' });
+-  }
+-});
+-
+-/**
+- * Admin or self-check route with explicit object-level ownership enforcement.
+- */
+-router.get('/student/:studentId/job/:jobId', authenticate, async (req, res) => {
+-  try {
+-    const requestedStudentId = Number(req.params.studentId);
+-    const jobId = Number(req.params.jobId);
+-
+-    if (!Number.isInteger(requestedStudentId) || requestedStudentId <= 0 || !Number.isInteger(jobId) || jobId <= 0) {
+-      return res.status(400).json({ error: 'Invalid studentId or jobId' });
+-    }
+-
+-    const isOwner = req.user.role === 'student' && req.user.studentId === requestedStudentId;
+-    const isPrivileged = req.user.role === 'admin' || req.user.role === 'recruiter';
+-    if (!isOwner && !isPrivileged) {
+-      return res.status(403).json({ error: 'Forbidden: cannot access another student eligibility' });
+-    }
+-
+-    const result = await calculateEligibility(requestedStudentId, jobId);
+-    return res.json(result);
+-  } catch (err) {
+-    return res.status(err.status || 500).json({ error: err.message || 'Eligibility check failed' });
+-  }
+-});
++router.get('/:studentId/:jobId', authenticate, eligibilityController.check);
+ 
+ module.exports = router;
+diff --git a/src/routes/job.routes.js b/src/routes/job.routes.js
+deleted file mode 100644
+index dc9c35b..0000000
+--- a/src/routes/job.routes.js
++++ /dev/null
+@@ -1,41 +0,0 @@
+-const express = require('express');
+-const { authenticate, authorize } = require('../middleware/auth');
+-const jobRepo = require('../repositories/job.repository');
+-
+-const router = express.Router();
+-
+-router.get('/', authenticate, async (req, res) => {
+-  try {
+-    const jobs = await jobRepo.listJobs();
+-    return res.json({ jobs });
+-  } catch (err) {
+-    return res.status(500).json({ error: 'Failed to load job listings' });
+-  }
+-});
+-
+-router.post('/', authenticate, authorize('recruiter', 'admin'), async (req, res) => {
+-  try {
+-    const { title, company, description = '', minCgpa = 0, allowedBranches, maxBacklogs = 0, packageLpa } = req.body;
+-
+-    if (!title || !company || !Array.isArray(allowedBranches) || allowedBranches.length === 0 || packageLpa === undefined) {
+-      return res.status(400).json({ error: 'title, company, allowedBranches[], and packageLpa are required' });
+-    }
+-
+-    const job = await jobRepo.createJob({
+-      title: String(title).trim(),
+-      company: String(company).trim(),
+-      description: String(description).trim(),
+-      minCgpa: Number(minCgpa),
+-      allowedBranches: allowedBranches.map((b) => String(b).trim().toUpperCase()),
+-      maxBacklogs: Number(maxBacklogs),
+-      packageLpa: Number(packageLpa),
+-      createdBy: req.user.id,
+-    });
+-
+-    return res.status(201).json({ job });
+-  } catch (err) {
+-    return res.status(500).json({ error: 'Failed to create job listing' });
+-  }
+-});
+-
+-module.exports = router;
+diff --git a/src/routes/offer.routes.js b/src/routes/offer.routes.js
+deleted file mode 100644
+index 19f52c7..0000000
+--- a/src/routes/offer.routes.js
++++ /dev/null
+@@ -1,71 +0,0 @@
+-const express = require('express');
+-const { authenticate, authorize } = require('../middleware/auth');
+-const offerRepo = require('../repositories/offer.repository');
+-
+-const router = express.Router();
+-
+-/**
+- * Lists offer letters belonging to the authenticated student.
+- */
+-router.get('/my', authenticate, authorize('student'), async (req, res) => {
+-  try {
+-    if (!req.user.studentId) {
+-      return res.status(404).json({ error: 'Student profile not found' });
+-    }
+-    const offers = await offerRepo.listByStudentId(req.user.studentId);
+-    return res.json({ offers });
+-  } catch (err) {
+-    return res.status(500).json({ error: 'Failed to list offer letters' });
+-  }
+-});
+-
+-/**
+- * Issues a new offer letter (recruiter/admin only) with an unguessable random token.
+- */
+-router.post('/', authenticate, authorize('recruiter', 'admin'), async (req, res) => {
+-  try {
+-    const { studentId, jobId, content } = req.body;
+-    if (!studentId || !jobId || !content) {
+-      return res.status(400).json({ error: 'studentId, jobId, and content are required' });
+-    }
+-    const offer = await offerRepo.createOfferLetter({
+-      studentId: Number(studentId),
+-      jobId: Number(jobId),
+-      content: String(content),
+-    });
+-    return res.status(201).json({ offer });
+-  } catch (err) {
+-    return res.status(500).json({ error: 'Failed to issue offer letter' });
+-  }
+-});
+-
+-/**
+- * Downloads an offer letter by unguessable token with strict ownership verification.
+- */
+-router.get('/:token/download', authenticate, async (req, res) => {
+-  try {
+-    const { token } = req.params;
+-    if (!token || !/^[a-f0-9]{48}$/i.test(token)) {
+-      return res.status(400).json({ error: 'Invalid offer token format' });
+-    }
+-
+-    const offer = await offerRepo.findByToken(token);
+-    if (!offer) {
+-      return res.status(404).json({ error: 'Offer letter not found' });
+-    }
+-
+-    const isOwner = req.user.role === 'student' && req.user.studentId === offer.student_id;
+-    const isAdmin = req.user.role === 'admin';
+-    if (!isOwner && !isAdmin) {
+-      return res.status(403).json({ error: 'Forbidden: you do not own this offer letter' });
+-    }
+-
+-    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+-    res.setHeader('Content-Disposition', `attachment; filename="${offer.filename}"`);
+-    return res.send(offer.content);
+-  } catch (err) {
+-    return res.status(500).json({ error: 'Failed to download offer letter' });
+-  }
+-});
+-
+-module.exports = router;
+diff --git a/src/routes/student.routes.js b/src/routes/student.routes.js
+deleted file mode 100644
+index 4295418..0000000
+--- a/src/routes/student.routes.js
++++ /dev/null
+@@ -1,25 +0,0 @@
+-const express = require('express');
+-const { authenticate, authorize } = require('../middleware/auth');
+-const studentRepo = require('../repositories/student.repository');
+-
+-const router = express.Router();
+-
+-/**
+- * Search students by branch (recruiter/admin only).
+- * Uses parameterized queries and strict branch format validation.
+- */
+-router.get('/search', authenticate, authorize('recruiter', 'admin'), async (req, res) => {
+-  try {
+-    const branch = String(req.query.branch || '').trim().toUpperCase();
+-    if (!branch || !/^[A-Z0-9_-]{2,16}$/.test(branch)) {
+-      return res.status(400).json({ error: 'Valid branch query parameter is required (e.g., CSE, ECE)' });
+-    }
+-
+-    const students = await studentRepo.searchByBranch(branch);
+-    return res.json({ students });
+-  } catch (err) {
+-    return res.status(500).json({ error: 'Student search failed' });
+-  }
+-});
+-
+-module.exports = router;
+diff --git a/src/server.js b/src/server.js
+deleted file mode 100644
+index 0c8d092..0000000
+--- a/src/server.js
++++ /dev/null
+@@ -1,8 +0,0 @@
+-const app = require('./app');
+-const env = require('./config/env');
+-const db = require('./db');
+-
+-app.listen(env.port, () => {
+-  const mode = db.isPgEnabled() ? 'PostgreSQL' : 'In-Memory Store';
+-  console.log(`TalentHub server running on http://localhost:${env.port} (${mode})`);
+-});
+diff --git a/src/services/eligibility.service.js b/src/services/eligibility.service.js
+index ddcc772..deabcd1 100644
+--- a/src/services/eligibility.service.js
++++ b/src/services/eligibility.service.js
+@@ -1,21 +1,17 @@
+-const studentRepo = require('../repositories/student.repository');
+-const jobRepo = require('../repositories/job.repository');
++const studentsRepo = require('../repositories/students.repository');
++const jobsRepo = require('../repositories/jobs.repository');
+ 
+-/**
+- * Evaluates whether a student meets all eligibility criteria for a job.
+- * Returns only non-sensitive eligibility data (data minimization).
+- */
+-async function calculateEligibility(studentId, jobId) {
+-  const student = await studentRepo.findById(studentId);
++async function checkEligibility(studentId, jobId) {
++  const student = await studentsRepo.findById(studentId);
+   if (!student) {
+-    const err = new Error('Student profile not found');
++    const err = new Error('Student not found');
+     err.status = 404;
+     throw err;
+   }
+ 
+-  const job = await jobRepo.findById(jobId);
++  const job = await jobsRepo.findById(jobId);
+   if (!job) {
+-    const err = new Error('Job listing not found');
++    const err = new Error('Job not found');
+     err.status = 404;
+     throw err;
+   }
+@@ -24,27 +20,16 @@ async function calculateEligibility(studentId, jobId) {
+   if (Number(student.cgpa) < Number(job.min_cgpa)) {
+     reasons.push(`CGPA ${student.cgpa} is below minimum required ${job.min_cgpa}`);
+   }
+-  if (!job.allowed_branches.includes(student.branch)) {
+-    reasons.push(`Branch ${student.branch} is not in allowed branches (${job.allowed_branches.join(', ')})`);
+-  }
+-  if (Number(student.backlogs) > Number(job.max_backlogs)) {
+-    reasons.push(`Active backlogs (${student.backlogs}) exceed maximum allowed (${job.max_backlogs})`);
++  if (!Array.isArray(job.eligible_branches) || !job.eligible_branches.includes(student.branch)) {
++    reasons.push(`Branch ${student.branch} is not in eligible branches (${(job.eligible_branches || []).join(', ')})`);
+   }
+ 
+   return {
+-    jobId: job.id,
+-    jobTitle: job.title,
+-    company: job.company,
+     eligible: reasons.length === 0,
+     reasons,
+-    studentSummary: {
+-      branch: student.branch,
+-      cgpa: student.cgpa,
+-      backlogs: student.backlogs,
+-    },
+   };
+ }
+ 
+ module.exports = {
+-  calculateEligibility,
++  checkEligibility,
+ };
+diff --git a/tests/app.test.js b/tests/app.test.js
+index ba4d2f1..4fc022a 100644
+--- a/tests/app.test.js
++++ b/tests/app.test.js
+@@ -1,173 +1,241 @@
+-const { describe, it, before, after, beforeEach } = require('node:test');
++const { describe, it, after } = require('node:test');
+ const assert = require('node:assert/strict');
+-const http = require('node:http');
+-
++const request = require('supertest');
+ const app = require('../src/app');
+-const { resetMemoryStore } = require('../src/db/memoryStore');
+-
+-let server;
+-let baseUrl;
+-
+-function request(method, path, { token, body } = {}) {
+-  return new Promise((resolve, reject) => {
+-    const url = new URL(path, baseUrl);
+-    const headers = {};
+-    let payload = null;
+-    if (body !== undefined) {
+-      payload = JSON.stringify(body);
+-      headers['Content-Type'] = 'application/json';
+-      headers['Content-Length'] = Buffer.byteLength(payload);
+-    }
+-    if (token) {
+-      headers.Authorization = `Bearer ${token}`;
+-    }
+-
+-    const req = http.request(url, { method, headers }, (res) => {
+-      let data = '';
+-      res.on('data', (chunk) => { data += chunk; });
+-      res.on('end', () => {
+-        let parsed = data;
+-        try {
+-          parsed = JSON.parse(data);
+-        } catch {
+-          // keep raw text
+-        }
+-        resolve({ status: res.statusCode, headers: res.headers, body: parsed });
+-      });
+-    });
+-
+-    req.on('error', reject);
+-    if (payload) req.write(payload);
+-    req.end();
+-  });
+-}
+-
+-async function loginAs(email, password = 'Password@123') {
+-  const res = await request('POST', '/api/auth/login', { body: { email, password } });
+-  assert.equal(res.status, 200);
+-  return res.body.token;
+-}
+-
+-describe('TalentHub Functional & Security Test Suite', () => {
+-  before(async () => {
+-    server = app.listen(0);
+-    await new Promise((resolve) => server.once('listening', resolve));
+-    const { port } = server.address();
+-    baseUrl = `http://127.0.0.1:${port}`;
+-  });
++const pool = require('../src/config/db');
+ 
++describe('Talent Hub API Integration Tests', () => {
+   after(async () => {
+-    await new Promise((resolve) => server.close(resolve));
++    await pool.end();
+   });
+ 
+-  beforeEach(() => {
+-    resetMemoryStore();
++  it('GET /health returns 200 without authentication', async () => {
++    const res = await request(app).get('/health');
++    assert.equal(res.status, 200);
++    assert.deepEqual(res.body, { status: 'ok' });
+   });
+ 
+-  it('GET /health returns ok', async () => {
+-    const res = await request('GET', '/health');
+-    assert.equal(res.status, 200);
+-    assert.equal(res.body.status, 'ok');
+-    assert.equal(res.headers['x-content-type-options'], 'nosniff');
+-    assert.equal(res.headers['x-frame-options'], 'DENY');
++  it('Returns 401 when accessing protected route without a token', async () => {
++    const res = await request(app).get('/api/jobs');
++    assert.equal(res.status, 401);
++    assert.ok(res.body.error);
+   });
+ 
+-  it('V1(a) RBAC: prevents student from creating a job listing, allows recruiter', async () => {
+-    const studentToken = await loginAs('aarav@kletech.ac.in');
+-    const studentRes = await request('POST', '/api/jobs', {
+-      token: studentToken,
+-      body: { title: 'Fake Job', company: 'Evil', allowedBranches: ['CSE'], packageLpa: 50 },
+-    });
+-    assert.equal(studentRes.status, 403);
++  it('POST /api/auth/register creates user + student profile, validates input, returns 409 on duplicate, and GET /api/students/me works', async () => {
++    const uniqueSuffix = `${Date.now()}_${Math.floor(Math.random() * 10000)}`;
++    const uniqueEmail = `newstudent_${uniqueSuffix}@example.com`;
++    const uniqueRoll = `TH2027CSE_${uniqueSuffix}`;
++
++    const okRes = await request(app)
++      .post('/api/auth/register')
++      .send({
++        name: 'New Test Student',
++        email: uniqueEmail,
++        password: 'TestUser@123',
++        rollNumber: uniqueRoll,
++        branch: 'CSE',
++        cgpa: 8.65,
++        graduationYear: 2027,
++        phone: '555-0199',
++      });
+ 
+-    const recruiterToken = await loginAs('recruiter@techcorp.com');
+-    const recruiterRes = await request('POST', '/api/jobs', {
+-      token: recruiterToken,
+-      body: {
+-        title: 'Backend Engineer',
+-        company: 'CloudSystems',
+-        minCgpa: 7.0,
+-        allowedBranches: ['CSE', 'ISE'],
+-        maxBacklogs: 0,
+-        packageLpa: 14.5,
+-      },
+-    });
+-    assert.equal(recruiterRes.status, 201);
+-    assert.equal(recruiterRes.body.job.title, 'Backend Engineer');
++    assert.equal(okRes.status, 201);
++    assert.equal(okRes.body.email, uniqueEmail);
++    assert.equal(okRes.body.role, 'student');
++    assert.equal(okRes.body.password_hash, undefined);
++    assert.equal(okRes.body.student.roll_number, uniqueRoll);
++    assert.equal(okRes.body.student.branch, 'CSE');
++
++    // Login as the newly registered student and verify GET /api/students/me
++    const loginRes = await request(app)
++      .post('/api/auth/login')
++      .send({ email: uniqueEmail, password: 'TestUser@123' });
++    assert.equal(loginRes.status, 200);
++    assert.ok(loginRes.body.token);
++
++    const meRes = await request(app)
++      .get('/api/students/me')
++      .set('Authorization', `Bearer ${loginRes.body.token}`);
++    assert.equal(meRes.status, 200);
++    assert.equal(meRes.body.roll_number, uniqueRoll);
++    assert.equal(meRes.body.branch, 'CSE');
++
++    // Duplicate email returns 409
++    const dupRes = await request(app)
++      .post('/api/auth/register')
++      .send({
++        name: 'Duplicate Student',
++        email: uniqueEmail,
++        password: 'TestUser@123',
++        rollNumber: `${uniqueRoll}_2`,
++        branch: 'ECE',
++        cgpa: 7.5,
++        graduationYear: 2027,
++        phone: '555-0200',
++      });
++    assert.equal(dupRes.status, 409);
++    assert.ok(dupRes.body.error);
++
++    // Invalid input returns 400
++    const badRes = await request(app)
++      .post('/api/auth/register')
++      .send({
++        name: 'Bad Input',
++        email: `bad_${uniqueSuffix}@example.com`,
++        password: 'short',
++        rollNumber: `${uniqueRoll}_3`,
++        branch: 'INVALID',
++        cgpa: 12,
++        graduationYear: 2027,
++        phone: '555-0201',
++      });
++    assert.equal(badRes.status, 400);
++    assert.ok(badRes.body.error);
++
++    // Non-student role returns 403
++    const forbiddenRes = await request(app)
++      .post('/api/auth/register')
++      .send({
++        name: 'Fake Admin',
++        email: `admin_${uniqueSuffix}@example.com`,
++        password: 'TestUser@123',
++        role: 'admin',
++        rollNumber: `${uniqueRoll}_4`,
++        branch: 'CSE',
++        cgpa: 8.0,
++        graduationYear: 2027,
++        phone: '555-0202',
++      });
++    assert.equal(forbiddenRes.status, 403);
++    assert.ok(forbiddenRes.body.error);
+   });
+ 
+-  it('V1(b) IDOR & V3 Data Minimization: student checks own eligibility without PII exposure and cannot access another student', async () => {
+-    const aaravToken = await loginAs('aarav@kletech.ac.in');
++  it('POST /api/auth/login succeeds with valid credentials and fails with wrong password', async () => {
++    const okRes = await request(app)
++      .post('/api/auth/login')
++      .send({ email: 'student1@example.com', password: 'TestPass@123' });
+ 
+-    // Own eligibility via session-derived route
+-    const ownRes = await request('GET', '/api/eligibility/1', { token: aaravToken });
+-    assert.equal(ownRes.status, 200);
+-    assert.equal(ownRes.body.eligible, true);
+-    assert.equal(ownRes.body.studentSummary.phone, undefined);
+-    assert.equal(ownRes.body.studentSummary.personal_email, undefined);
++    assert.equal(okRes.status, 200);
++    assert.ok(okRes.body.token);
++    assert.equal(okRes.body.user.role, 'student');
++    assert.equal(okRes.body.user.password_hash, undefined);
+ 
+-    // Attempt IDOR on student 2 (Priya)
+-    const idorRes = await request('GET', '/api/eligibility/student/2/job/1', { token: aaravToken });
+-    assert.equal(idorRes.status, 403);
++    const failRes = await request(app)
++      .post('/api/auth/login')
++      .send({ email: 'student1@example.com', password: 'WrongPassword' });
++
++    assert.equal(failRes.status, 401);
++    assert.ok(failRes.body.error);
+   });
+ 
+-  it('V4 Predictable Identifiers: offer letter uses unguessable 48-char hex token and enforces ownership', async () => {
+-    const aaravToken = await loginAs('aarav@kletech.ac.in');
+-    const priyaToken = await loginAs('priya@kletech.ac.in');
++  it('Role check: student cannot create a job (403), recruiter can (201)', async () => {
++    const studentLogin = await request(app)
++      .post('/api/auth/login')
++      .send({ email: 'student1@example.com', password: 'TestPass@123' });
++    const studentToken = studentLogin.body.token;
++
++    const studentRes = await request(app)
++      .post('/api/jobs')
++      .set('Authorization', `Bearer ${studentToken}`)
++      .send({
++        title: 'Unauthorized Job',
++        company: 'TestCo',
++        min_cgpa: 7.0,
++        eligible_branches: ['CSE'],
++        deadline: '2027-05-01',
++      });
++    assert.equal(studentRes.status, 403);
++    assert.ok(studentRes.body.error);
++
++    const recruiterLogin = await request(app)
++      .post('/api/auth/login')
++      .send({ email: 'recruiter1@example.com', password: 'TestPass@123' });
++    const recruiterToken = recruiterLogin.body.token;
++
++    const recruiterRes = await request(app)
++      .post('/api/jobs')
++      .set('Authorization', `Bearer ${recruiterToken}`)
++      .send({
++        title: `Cloud Intern ${Date.now()}`,
++        company: 'TestCloud',
++        description: 'Automated test job',
++        min_cgpa: 7.5,
++        eligible_branches: ['CSE', 'ECE'],
++        deadline: '2027-05-01',
++      });
++    assert.equal(recruiterRes.status, 201);
++    assert.match(recruiterRes.body.title, /^Cloud Intern/);
++  });
+ 
+-    const myOffersRes = await request('GET', '/api/offers/my', { token: aaravToken });
+-    assert.equal(myOffersRes.status, 200);
+-    assert.equal(myOffersRes.body.offers.length, 1);
++  it('Eligibility check returns eligible=true for eligible student and eligible=false for ineligible student', async () => {
++    const loginRes = await request(app)
++      .post('/api/auth/login')
++      .send({ email: 'student1@example.com', password: 'TestPass@123' });
++    const token = loginRes.body.token;
++
++    // Student 1 (CSE, 8.80) vs Job 1 (min_cgpa 7.50, CSE/ECE) -> eligible
++    const eligibleRes = await request(app)
++      .get('/api/eligibility/1/1')
++      .set('Authorization', `Bearer ${token}`);
++    assert.equal(eligibleRes.status, 200);
++    assert.deepEqual(eligibleRes.body, { eligible: true, reasons: [] });
++
++    // Student 1 cannot access Student 4's eligibility (IDOR prevented -> 403)
++    const idorRes = await request(app)
++      .get('/api/eligibility/4/1')
++      .set('Authorization', `Bearer ${token}`);
++    assert.equal(idorRes.status, 403);
+ 
+-    const offerToken = myOffersRes.body.offers[0].token;
+-    assert.match(offerToken, /^[a-f0-9]{48}$/);
++    // Student 4 (CSE, 6.85) checks own eligibility vs Job 1 (min_cgpa 7.50, CSE/ECE) -> ineligible
++    const student4Login = await request(app)
++      .post('/api/auth/login')
++      .send({ email: 'student4@example.com', password: 'TestPass@123' });
++    const ineligibleRes = await request(app)
++      .get('/api/eligibility/4/1')
++      .set('Authorization', `Bearer ${student4Login.body.token}`);
++    assert.equal(ineligibleRes.status, 200);
++    assert.equal(ineligibleRes.body.eligible, false);
++    assert.ok(Array.isArray(ineligibleRes.body.reasons));
++    assert.ok(ineligibleRes.body.reasons.length > 0);
++  });
+ 
+-    // Owner can download
+-    const downloadOk = await request('GET', `/api/offers/${offerToken}/download`, { token: aaravToken });
+-    assert.equal(downloadOk.status, 200);
+-    assert.match(downloadOk.body, /Aarav Sharma/);
++  it('GET /api/students/search filters students by branch and minCgpa for recruiter without exposing phone', async () => {
++    const recruiterLogin = await request(app)
++      .post('/api/auth/login')
++      .send({ email: 'recruiter1@example.com', password: 'TestPass@123' });
++    const token = recruiterLogin.body.token;
+ 
+-    // Another student cannot download
+-    const downloadForbidden = await request('GET', `/api/offers/${offerToken}/download`, { token: priyaToken });
+-    assert.equal(downloadForbidden.status, 403);
+-  });
++    const res = await request(app)
++      .get('/api/students/search?branch=CSE&minCgpa=7.5')
++      .set('Authorization', `Bearer ${token}`);
+ 
+-  it('V5 SQL Injection: student search rejects SQL-like malicious input and returns valid branch results', async () => {
+-    const recruiterToken = await loginAs('recruiter@techcorp.com');
+-
+-    const validRes = await request('GET', '/api/students/search?branch=CSE', { token: recruiterToken });
+-    assert.equal(validRes.status, 200);
+-    assert.equal(validRes.body.students.length, 1);
+-    assert.equal(validRes.body.students[0].usn, '01FE23BCS001');
+-    assert.equal(validRes.body.students[0].phone, undefined);
+-
+-    const sqliRes = await request(
+-      'GET',
+-      `/api/students/search?branch=${encodeURIComponent("CSE' OR '1'='1")}`,
+-      { token: recruiterToken }
+-    );
+-    assert.equal(sqliRes.status, 400);
++    assert.equal(res.status, 200);
++    assert.ok(Array.isArray(res.body.students));
++    assert.ok(res.body.students.length >= 4);
++    for (const s of res.body.students) {
++      assert.equal(s.branch, 'CSE');
++      assert.ok(Number(s.cgpa) >= 7.5);
++      assert.equal(s.phone, undefined);
++      assert.equal(s.user_id, undefined);
++    }
+   });
+ 
+-  it('Regression: student registration and login work end-to-end', async () => {
+-    const regRes = await request('POST', '/api/auth/register', {
+-      body: {
+-        name: 'Kiran Rao',
+-        email: 'kiran@kletech.ac.in',
+-        password: 'StrongPassword@99',
+-        role: 'student',
+-        usn: '01FE23BCS099',
+-        branch: 'CSE',
+-        cgpa: 8.2,
+-        backlogs: 0,
+-        graduationYear: 2027,
+-      },
+-    });
+-    assert.equal(regRes.status, 201);
+-    assert.ok(regRes.body.token);
+-
+-    const eligRes = await request('GET', '/api/eligibility/1', { token: regRes.body.token });
+-    assert.equal(eligRes.status, 200);
+-    assert.equal(eligRes.body.eligible, true);
++  it('GET /api/offers/:id/download allows owner to download offer letter', async () => {
++    const loginRes = await request(app)
++      .post('/api/auth/login')
++      .send({ email: 'student1@example.com', password: 'TestPass@123' });
++    const token = loginRes.body.token;
++
++    const mineRes = await request(app)
++      .get('/api/offers/mine')
++      .set('Authorization', `Bearer ${token}`);
++    assert.equal(mineRes.status, 200);
++    assert.ok(mineRes.body.offers.length >= 1);
++
++    const downloadRes = await request(app)
++      .get('/api/offers/1/download')
++      .set('Authorization', `Bearer ${token}`);
++    assert.equal(downloadRes.status, 200);
++    assert.match(downloadRes.text, /DUMMY OFFER LETTER/);
+   });
+ });
